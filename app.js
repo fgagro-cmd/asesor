@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.5.2';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -241,15 +241,19 @@ function savePa() { dbSet('planesAbonado', pa).catch(() => {}); }
 function aplicarEnviados(s, lista, planesPa) {
   const cuenta = {}; // año|mes|mid -> planes distintos generados
   for (const e of lista) { if (!e.mxCli) continue; const k = `${e.anio}|${e.mes}|${e.mxCli}`; (cuenta[k] = cuenta[k] || new Set()).add(e.plan); }
-  const enPa = {}; // año|mid -> planes distintos que tiene el cliente en Planes de abonado esa campaña
-  for (const p of planesPa || []) { if (!p.mxCli) continue; for (const a of p.campanas || []) { const k = `${a}|${p.mxCli}`; (enPa[k] = enPa[k] || new Set()).add(p.plan); } }
+  // planes que tiene el cliente en Planes de abonado ese mes (1.5.2: sin los de baja desde ese mes)
+  const enPa = (y, m, mid) => {
+    const ym = `${y}-${String(m + 1).padStart(2, '0')}`, set = new Set();
+    for (const p of planesPa || []) if (p.mxCli === mid && (p.campanas || []).map(String).includes(String(y)) && !(p.baja && ym >= p.baja)) set.add(p.plan);
+    return set.size;
+  };
   let n = 0; const parciales = [];
   for (const [y, tabla] of Object.entries(s.años || {})) {
     for (const [cid, r] of Object.entries(tabla)) {
       const c = s.clientes.find((x) => x.id === cid);
       if (!c || !c.mid || !(r.planes > 0)) continue;
-      const tienePa = (enPa[`${y}|${c.mid}`] || new Set()).size;
       for (let m = 0; m < 12; m++) {
+        const tienePa = enPa(y, m, c.mid);
         const hechos = cuenta[`${y}|${m}|${c.mid}`];
         if (!hechos || (r.env[m] || 'N') !== 'N') continue;
         if (hechos.size >= r.planes || (tienePa && hechos.size >= tienePa)) { r.env[m] = 'E'; n++; }

@@ -111,3 +111,4 @@ Trabajos sueltos con precio cerrado, aparte de la cuota mensual: Clientes › **
 - Un mes pasa a «Enviado» si están generados tantos planes como tiene contratados el cliente en Asesor **o** todos los planes que tiene en Planes de abonado en esa campaña (por si los dos números no coinciden).
 - ⚙ Ajustes › Planes de abonado lista los clientes «a medias» (p. ej. «Chencho · Dic 2026: 2 de 3»), que no cuentan como enviados hasta tener todos.
 - Solo guarda y sube a la hoja si hay algo nuevo que marcar. No hace falta tocar ningún script.
+- 1.5.2: la regla «todos sus planes de Planes de abonado» no cuenta los planes dados de baja desde ese mes (el script de Planes de abonado manda la baja desde el 02/12/2026; con el script anterior funciona como en la 1.5.1).
