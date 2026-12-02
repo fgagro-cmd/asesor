@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.5.1';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -235,33 +235,44 @@ let pa = { url: '', clave: '', lastFetch: null, lastError: '', ultimos: 0, apaga
 let paRunning = false;
 const paOn = () => !!(pa.url && pa.clave);
 function savePa() { dbSet('planesAbonado', pa).catch(() => {}); }
-function aplicarEnviados(s, lista) {
+/* 1.5.1: un mes pasa a «Enviado» si están generados tantos planes como tiene contratados el cliente aquí
+   o, si en Planes de abonado tiene otro número de planes en esa campaña, todos los suyos de allí.
+   Devuelve { n: meses marcados, parciales: [{ cli, y, m, hechos, total }] } para avisar de los incompletos. */
+function aplicarEnviados(s, lista, planesPa) {
   const cuenta = {}; // año|mes|mid -> planes distintos generados
   for (const e of lista) { if (!e.mxCli) continue; const k = `${e.anio}|${e.mes}|${e.mxCli}`; (cuenta[k] = cuenta[k] || new Set()).add(e.plan); }
-  let n = 0;
+  const enPa = {}; // año|mid -> planes distintos que tiene el cliente en Planes de abonado esa campaña
+  for (const p of planesPa || []) { if (!p.mxCli) continue; for (const a of p.campanas || []) { const k = `${a}|${p.mxCli}`; (enPa[k] = enPa[k] || new Set()).add(p.plan); } }
+  let n = 0; const parciales = [];
   for (const [y, tabla] of Object.entries(s.años || {})) {
     for (const [cid, r] of Object.entries(tabla)) {
       const c = s.clientes.find((x) => x.id === cid);
       if (!c || !c.mid || !(r.planes > 0)) continue;
+      const tienePa = (enPa[`${y}|${c.mid}`] || new Set()).size;
       for (let m = 0; m < 12; m++) {
         const hechos = cuenta[`${y}|${m}|${c.mid}`];
-        if (hechos && hechos.size >= r.planes && (r.env[m] || 'N') === 'N') { r.env[m] = 'E'; n++; }
+        if (!hechos || (r.env[m] || 'N') !== 'N') continue;
+        if (hechos.size >= r.planes || (tienePa && hechos.size >= tienePa)) { r.env[m] = 'E'; n++; }
+        else parciales.push({ cli: c.nombre, y: Number(y), m, hechos: hechos.size, total: Math.max(r.planes, tienePa) });
       }
     }
   }
-  return n;
+  return { n, parciales };
 }
 async function refreshPlanes({ auto = false, manual = false } = {}) {
   if (!paOn() || paRunning) return;
   if (!navigator.onLine) { if (manual) toast('Sin conexión', true); return; }
-  if (auto && pa.lastFetch && Date.now() - new Date(pa.lastFetch).getTime() < 30 * 60000) return;
+  // 1.5.1: antes solo cada 30 minutos; ahora cada 3 (al abrir, al volver a la app y mientras está a la vista)
+  if (auto && pa.lastFetch && Date.now() - new Date(pa.lastFetch).getTime() < 3 * 60000) return;
   paRunning = true;
   try {
     const r = await postScript(pa.url, pa.clave, 'enviados');
     if (!r.ok) throw new Error(r.error === 'clave' ? 'La clave de Planes de abonado no coincide' : r.error === 'acción desconocida' ? 'Falta actualizar el script de la hoja «Planes de abonado» (nueva implementación)' : (r.error || 'No se pudo leer Planes de abonado'));
-    let n = 0;
-    commit((c) => { n = aplicarEnviados(c, r.enviados || []); }, { render: false });
-    pa = { ...pa, lastFetch: new Date().toISOString(), lastError: '', ultimos: n }; savePa();
+    // Primero se prueba sobre una copia: solo se guarda (y se sube a la hoja) si hay algo que marcar
+    const res = aplicarEnviados(structuredClone(state), r.enviados || [], r.planes || []);
+    if (res.n) commit((c) => { aplicarEnviados(c, r.enviados || [], r.planes || []); }, { render: false });
+    const n = res.n;
+    pa = { ...pa, lastFetch: new Date().toISOString(), lastError: '', ultimos: n, parciales: res.parciales.slice(0, 30) }; savePa();
     if (n) renderAll();
     if (manual) toast(n ? plural(n, 'mes marcado', 'meses marcados') + ' como enviado' : 'Nada nuevo que marcar');
   } catch (e) { pa = { ...pa, lastError: e.message || String(e) }; savePa(); if (manual) toast(pa.lastError, true); }
@@ -269,7 +280,9 @@ async function refreshPlanes({ auto = false, manual = false } = {}) {
 }
 function drawPa(box) {
   if (paOn()) {
-    box.innerHTML = `<p class="small">${pa.lastError ? esc(pa.lastError) : pa.lastFetch ? 'Comprobado ' + esc(haceTxt(pa.lastFetch)) + (pa.ultimos ? ' · ' + plural(pa.ultimos, 'mes marcado', 'meses marcados') : '') : 'Aún sin comprobar'}. Cuando un cliente tiene generados todos sus planes del mes, se marca «Enviado» solo (cada 30 minutos al abrir la app).</p>
+    const par = (pa.parciales || []).slice().sort((a, b) => b.y - a.y || b.m - a.m);
+    box.innerHTML = `<p class="small">${pa.lastError ? esc(pa.lastError) : pa.lastFetch ? 'Comprobado ' + esc(haceTxt(pa.lastFetch)) + (pa.ultimos ? ' · ' + plural(pa.ultimos, 'mes marcado', 'meses marcados') : '') : 'Aún sin comprobar'}. Cuando un cliente tiene generados todos sus planes del mes, se marca «Enviado» solo (al abrir la app, al volver a ella y cada 3 minutos con la app a la vista).</p>
+      ${par.length ? `<p class="small"><b>A medias</b> (no cuentan como enviados hasta tener todos):<br>${par.slice(0, 10).map((x) => `${esc(x.cli)} · ${esc(AL.MC[x.m])} ${x.y}: ${x.hechos} de ${x.total}`).join('<br>')}</p>` : ''}
       <div class="actions two"><button class="btn primary" id="paNow">Comprobar ahora</button><button class="btn" id="paOff">Desconectar</button></div>`;
     $('#paNow', box).onclick = () => refreshPlanes({ manual: true });
     $('#paOff', box).onclick = () => { if (!confirm('¿Desconectar Planes de abonado en este aparato? Las marcas ya puestas se quedan.')) return; pa = { ...pa, url: '', clave: '', lastError: '', apagado: true }; savePa(); drawPa(box); };
@@ -2032,12 +2045,14 @@ async function init() {
   };
   renderAll();
   await contarFotos();
-  const alVolver = () => { refreshMx({ auto: true }); refreshPlanes({ auto: true }); runSync(); };
+  // 1.5.1: primero se miran los informes de Planes de abonado y luego se junta con la hoja, para que las marcas
+  // de «Enviado» suban a la hoja «Asesor» (y lleguen a la Vista única) en el mismo envío
+  const alVolver = async () => { refreshMx({ auto: true }); try { await refreshPlanes({ auto: true }); } catch (_) {} runSync(); };
   window.addEventListener('online', alVolver);
   window.addEventListener('offline', renderStatus);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderSoon(); alVolver(); } });
   // Con la app a la vista, cada 3 minutos se recogen los cambios de los otros aparatos
-  setInterval(() => { if (!document.hidden) runSync(); }, 3 * 60000);
+  setInterval(() => { if (!document.hidden) { refreshPlanes({ auto: true }); runSync(); } }, 3 * 60000);
   alVolver();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

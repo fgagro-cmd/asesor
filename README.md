@@ -105,3 +105,9 @@ Trabajos sueltos con precio cerrado, aparte de la cuota mensual: Clientes › **
 ### Paso a la 1.5.0
 1. Pega el `google-sheets/Codigo.gs` nuevo en el Apps Script de la hoja «Asesor» (conservando tu línea `const CLAVE = '…'`) → Guardar → **Implementar → Gestionar implementaciones** → lápiz ✏ → **Nueva versión** → Implementar.
 2. Abre Asesor con conexión en cada aparato (primero el móvil) hasta ver «Asesor 1.5.0» al final de ⚙ Ajustes.
+
+## Planes enviados al día (1.5.1)
+- Asesor mira los informes generados en Planes de abonado al abrir la app, al volver a ella y cada 3 minutos con la app a la vista (antes, como mucho cada 30 minutos), y lo hace **antes** de juntar con la hoja «Asesor», para que las marcas «Enviado» lleguen a la hoja (y a la Vista única) en el mismo envío.
+- Un mes pasa a «Enviado» si están generados tantos planes como tiene contratados el cliente en Asesor **o** todos los planes que tiene en Planes de abonado en esa campaña (por si los dos números no coinciden).
+- ⚙ Ajustes › Planes de abonado lista los clientes «a medias» (p. ej. «Chencho · Dic 2026: 2 de 3»), que no cuentan como enviados hasta tener todos.
+- Solo guarda y sube a la hoja si hay algo nuevo que marcar. No hace falta tocar ningún script.
