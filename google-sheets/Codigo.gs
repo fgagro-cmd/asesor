@@ -29,6 +29,10 @@
  * Desde Asesor 1.6.0 (pestaña «Tiempo») el script pide a AEMET OpenData la previsión horaria del municipio y el
  * último dato de la estación más cercana. Necesita tu clave de AEMET en AEMET_API_KEY (no la subas a GitHub) y el
  * permiso para conectar con servicios externos: ejecuta «probarAemet» una vez desde el editor.
+ *
+ * Pestaña «Lluvia» (1.6.0): cada hora se apunta la lluvia del día (de 00:00 a 24:00) de las estaciones de AEMET
+ * de la zona de Mula, una fila por día y estación, para tener el histórico. La escribe solo este script (la app no
+ * la toca). Para ponerlo en marcha ejecuta «instalarLluvia» una vez desde el editor.
  */
 
 const CLAVE = 'CAMBIA-ESTA-CLAVE'; // debe ser idéntica a la que escribes en la app (⚙ Ajustes → Copia a la hoja «Asesor»)
@@ -379,4 +383,94 @@ function probarAemet() {
   const p = Array.isArray(r.pred) ? r.pred[0] : r.pred;
   Logger.log('Previsión de ' + (p && p.nombre) + ' elaborada ' + (p && p.elaborado) + ' · días: ' + ((p && p.prediccion && p.prediccion.dia) || []).length);
   Logger.log(r.estacion ? 'Estación más cercana: ' + r.estacion.ubi + ' (' + r.estacion.idema + ') a ' + r.estacion.km + ' km' : 'Sin estación: ' + r.obsError);
+}
+
+/* ---------- Lluvia del día e histórico (pestaña «Lluvia») ----------
+   AEMET da, por estación, los datos de cada hora de las últimas 24 h con la lluvia de la hora anterior. Cada hora se
+   suman por día (de 00:00 a 24:00, hora de Madrid) y se guarda una fila por día y estación. Una fila solo se
+   sustituye por otra con las mismas o más horas medidas, así el día de ayer no se pisa con un total a medias. */
+const LLUVIA_HOJA = 'Lluvia';
+const LLUVIA_TZ = 'Europe/Madrid';
+const LLUVIA_CENTRO = { lat: 38.057, lon: -1.465 }; // entre Mula y Yéchar
+const LLUVIA_KM = 10;                              // estaciones de AEMET con pluviómetro a menos de 10 km
+const LLUVIA_CAB = ['Fecha', 'Estación', 'Id AEMET', 'Lluvia (mm, de 00 a 24 h)', 'Horas con dato', 'Actualizado'];
+
+function estacionesLluvia_() {
+  const c = cacheLeer_('lluvia-est'); if (c) return c;
+  const todas = aemet_('/observacion/convencional/todas');
+  const vistas = {};
+  let cerca = null;
+  (todas || []).forEach(function (o) {
+    if (!o.idema || o.prec == null || o.lat == null || o.lon == null) return;
+    const km = Math.round(kmEntre_(LLUVIA_CENTRO.lat, LLUVIA_CENTRO.lon, Number(o.lat), Number(o.lon)) * 10) / 10;
+    const e = { idema: o.idema, ubi: o.ubi, km: km };
+    if (km <= LLUVIA_KM) vistas[o.idema] = e;
+    if (!cerca || km < cerca.km) cerca = e;
+  });
+  let L = Object.keys(vistas).map(function (k) { return vistas[k]; }).sort(function (a, b) { return a.km - b.km; });
+  if (!L.length && cerca) L = [cerca];
+  if (L.length) cacheGuardar_('lluvia-est', L, 21600);
+  return L;
+}
+
+/* Datos horarios de AEMET → { 'aaaa-mm-dd': { mm, horas } } (cada dato es la lluvia de la hora anterior) */
+function lluviaPorDia_(obs) {
+  const vistos = {}, dias = {};
+  (obs || []).forEach(function (o) {
+    if (!o || o.prec == null || !o.fint) return;
+    const s = String(o.fint);
+    const t = new Date(/[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? s : s + 'Z');
+    if (isNaN(t) || vistos[t.getTime()]) return;
+    vistos[t.getTime()] = true;
+    const d = Utilities.formatDate(new Date(t.getTime() - 60000), LLUVIA_TZ, 'yyyy-MM-dd');
+    const x = dias[d] || (dias[d] = { mm: 0, horas: 0 });
+    x.mm += Number(o.prec) || 0; x.horas++;
+  });
+  return dias;
+}
+
+function registrarLluvia() {
+  const est = estacionesLluvia_();
+  const sh = hoja(LLUVIA_HOJA);
+  const tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+  const dia = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v).slice(0, 10); };
+  const filas = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, LLUVIA_CAB.length).getValues() : [];
+  const pos = {};
+  filas.forEach(function (r, i) { pos[dia(r[0]) + '|' + r[2]] = i; });
+  const ahora = new Date();
+  let errores = 0;
+  est.forEach(function (e) {
+    let obs = cacheLeer_('obs-' + e.idema);
+    if (!obs) {
+      try { obs = aemet_('/observacion/convencional/datos/estacion/' + encodeURIComponent(e.idema)); cacheGuardar_('obs-' + e.idema, obs, 600); }
+      catch (err) { errores++; return; }
+    }
+    const dias = lluviaPorDia_(obs);
+    Object.keys(dias).forEach(function (d) {
+      const v = dias[d], k = d + '|' + e.idema;
+      const fila = [aFecha(d), e.ubi, e.idema, Math.round(v.mm * 10) / 10, v.horas, ahora];
+      if (k in pos) { if (v.horas >= Number(filas[pos[k]][4] || 0)) filas[pos[k]] = fila; }
+      else { pos[k] = filas.length; filas.push(fila); }
+    });
+  });
+  filas.sort(function (a, b) { const x = dia(b[0]).localeCompare(dia(a[0])); return x || String(a[1]).localeCompare(String(b[1])); });
+  sh.clear();
+  sh.getRange(1, 1, 1, LLUVIA_CAB.length).setValues([LLUVIA_CAB]).setFontWeight('bold').setBackground(COLOR).setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+  if (filas.length) {
+    sh.getRange(2, 1, filas.length, LLUVIA_CAB.length).setValues(filas);
+    sh.getRange(2, 1, filas.length, 1).setNumberFormat('dd/mm/yyyy');
+    sh.getRange(2, 4, filas.length, 1).setNumberFormat('0.0');
+    sh.getRange(2, 6, filas.length, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+  }
+  if (errores && errores === est.length) throw new Error('AEMET no ha dado datos de ninguna estación');
+  return { ok: true, estaciones: est.length, filas: filas.length };
+}
+
+/* Ejecútala una vez desde el editor: crea el aviso de cada hora y apunta ya la lluvia de hoy y de ayer. */
+function instalarLluvia() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'registrarLluvia') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('registrarLluvia').timeBased().everyHours(1).create();
+  const r = registrarLluvia();
+  Logger.log('Lluvia: ' + r.estaciones + ' estaciones de AEMET, ' + r.filas + ' filas en la pestaña «Lluvia». Se actualiza cada hora.');
 }

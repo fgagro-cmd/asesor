@@ -130,3 +130,10 @@ Pestaña **Tiempo**: elige **Mula** o **Yéchar** y la franja (Ahora, Esta tarde
 4. Guarda. En el desplegable de funciones elige **probarAemet** → **Ejecutar** → acepta el permiso nuevo («Conectarse a un servicio externo»). En el registro de ejecución debe salir «Previsión de Mula…» y «Estación más cercana…».
 5. **Implementar → Gestionar implementaciones** → lápiz ✏ → Versión: **Nueva versión** → **Implementar**. La dirección no cambia.
 6. En el móvil, abre Asesor con conexión hasta ver «Asesor 1.6.0» al final de ⚙ Ajustes y entra en **Tiempo**.
+
+## Lluvia del día e histórico (pestaña «Lluvia» de la hoja)
+El script de la hoja «Asesor» apunta **cada hora** la lluvia del día (de 00:00 a 24:00, hora de Madrid) de las estaciones de AEMET con pluviómetro a menos de 10 km entre Mula y Yéchar: una fila por día y estación (fecha, estación, id de AEMET, mm, horas con dato y hora de actualización). El histórico empieza el día que lo pones en marcha. La app no toca esta pestaña.
+
+- Para preguntar «¿cuánto ha llovido hoy?» (o ayer, esta semana, este mes o en el año hidrológico) se usa Claude, que junta esta pestaña con las estaciones de SUREMET de Mula. La app se queda solo con el tiempo para tratamientos.
+- Puesta en marcha (después de los pasos de «Tiempo»): en el Apps Script de la hoja elige **instalarLluvia** → **Ejecutar** → acepta el permiso nuevo (activadores). En el registro sale cuántas estaciones ha encontrado. No hace falta volver a implementar.
+- Un día solo se sustituye por otro con las mismas o más horas medidas, para que el total de ayer no se pise con datos a medias.
