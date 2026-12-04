@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.6.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -516,6 +516,7 @@ function renderAll() {
   if (ui.tab === 'visitas') { head.innerHTML = headVisitas(); view.innerHTML = viewVisitas(); $('#fabLabel').textContent = 'Nueva visita'; }
   else if (ui.tab === 'trat') { head.innerHTML = headTrat(); view.innerHTML = viewTrat(); $('#fabLabel').textContent = 'Nuevo tratamiento'; }
   else if (ui.tab === 'org') { head.innerHTML = headOrg(); view.innerHTML = viewOrg(); $('#fabLabel').textContent = 'Nueva tarea'; }
+  else if (ui.tab === 'tiempo') { head.innerHTML = headTiempo(); view.innerHTML = viewTiempo(); fab.hidden = true; }
   else {
     head.innerHTML = headClientes(); view.innerHTML = viewClientes();
     $('#fabLabel').textContent = ui.cSeg === 'fichas' ? 'Cliente' : ui.cSeg === 'punt' ? 'Trabajo puntual' : 'Cliente en ' + ui.year;
@@ -724,6 +725,9 @@ function wireView() {
   wirePuntuales(v);
   $$('[data-mes]', v).forEach((b) => { b.onclick = () => { ui.month = +b.dataset.mes; renderAll(); }; });
   $$('[data-act="ajustes"]', v).forEach((b) => { b.onclick = abrirAjustes; });
+  $$('[data-tmlug]', v).forEach((b) => { b.onclick = () => { tm.lugar = b.dataset.tmlug; tm.error = ''; saveTm(); renderAll(); if (!tiempoAlDia()) cargarTiempo(); }; });
+  $$('[data-tmfr]', v).forEach((b) => { b.onclick = () => { tm.franja = b.dataset.tmfr; renderAll(); }; });
+  $$('[data-act="tmact"]', v).forEach((b) => { b.onclick = () => cargarTiempo({ manual: true }); });
   const pl = $('[data-act="plantillas"]', v); if (pl) pl.onclick = abrirPlantillas;
   const ex = $('[data-act="excel"]', v); if (ex) ex.onclick = () => exportarExcel(AL.recientes(state.trat).filter((t) => !N(ui.qT) || tratTexto(t).includes(N(ui.qT))), ui.qT || 'todos');
   const meses = $('#meses', v); if (meses) { const on = $('[aria-pressed="true"]', meses); if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest' }); }
@@ -1801,6 +1805,10 @@ function abrirAjustes() {
       <h3 style="margin-top:4px">Maestros (clientes, fincas y productos)</h3><div id="mxBox"></div>
       <h3>Tus aparatos (hoja «Asesor») y fotos</h3><div id="syBox"></div>
       <h3>Planes de abonado (marcar enviados)</h3><div id="paBox"></div>
+      <h3>Tiempo para tratamientos</h3>
+      <p class="small">La previsión de AEMET llega a través del script de la hoja «Asesor», que guarda tu clave de AEMET (ver README, «Tiempo»).</p>
+      <label class="inline-set">Horas sin lluvia después de tratar <input type="text" inputmode="numeric" id="ajTmLl" value="${esc(tm.horasLluvia)}"></label>
+      <p class="hint">Ponlas según la etiqueta del producto que uses más a menudo. Se aplican a todas las horas de la pestaña Tiempo.</p>
       <h3>Traer datos de las apps antiguas</h3>
       <p class="small">En cada app antigua pulsa «Descargar copia» o «Exportar copia (.json)» y elige aquí los archivos (puedes elegir los tres a la vez). No se borra nada: lo que ya esté no se duplica.</p>
       <div class="box"><div><span>Visitas</span><b>${imp.visitas ? 'traída ' + fF(imp.visitas.slice(0, 10)) : '—'}</b></div><div><span>Generador de tratamientos</span><b>${imp.generador ? 'traída ' + fF(imp.generador.slice(0, 10)) : '—'}</b></div><div><span>Clientes</span><b>${imp.clientes ? 'traída ' + fF(imp.clientes.slice(0, 10)) : '—'}</b></div></div>
@@ -1826,6 +1834,11 @@ function abrirAjustes() {
     drawMx($('#mxBox', body)); drawSync($('#syBox', body)); drawPa($('#paBox', body));
     $('#ajImp', body).onchange = (e) => importarArchivos(Array.from(e.target.files || []), $('#ajImpRes', body));
     $('#ajSin', body).onclick = () => reopen(abrirSinEnlazar);
+    $('#ajTmLl', body).onchange = (e) => {
+      const n = Math.round(parseNum(e.target.value));
+      if (!(n >= 1 && n <= 48)) { e.target.value = tm.horasLluvia; return toast('Pon entre 1 y 48 horas', true); }
+      tm.horasLluvia = n; saveTm(); renderAll(); toast('Guardado');
+    };
     $('#ajMarca', body).onchange = (e) => commit((s) => { s.ajustes.marca = e.target.value.trim(); });
     $('#ajProd', body).onclick = () => reopen(abrirProductos);
     $('#ajPlant', body).onclick = () => reopen(abrirPlantillas);
@@ -2018,11 +2031,136 @@ function abrirSinEnlazar() {
   openSheet('Revisar enlaces', '', draw); draw();
 }
 
+/* ----- Tiempo para tratamientos (1.6.0) -----
+   Previsión horaria de AEMET del municipio y último dato de la estación de AEMET más cercana, pedidos a través del
+   script de la hoja «Asesor» (que guarda la clave de AEMET). Se interpretan con tiempo.js (umbrales de la guía) y
+   se guardan en el aparato para verlos sin conexión. */
+let tm = { lugar: 'mula', franja: 'ahora', horasLluvia: TM.HORAS_LLUVIA, datos: {}, cargando: false, error: '' };
+const TM_VIGENTE = 30 * 60000;
+const TM_CLASE = ['ok', 'prec', 'mal'];
+const tmLugar = () => TM.LUGARES.find((l) => l.id === tm.lugar) || TM.LUGARES[0];
+const tiempoAlDia = () => { const d = tm.datos[tm.lugar]; return !!(d && Date.now() - new Date(d.cargado).getTime() < TM_VIGENTE); };
+function saveTm() { dbSet('tiempo', { lugar: tm.lugar, horasLluvia: tm.horasLluvia, datos: tm.datos }).catch(() => {}); }
+async function cargarTiempo({ manual = false } = {}) {
+  if (tm.cargando) return;
+  if (!(sync.url && sync.clave)) {
+    tm.error = 'Conecta la hoja «Asesor» en ⚙ Ajustes: el tiempo llega a través de su script.';
+    if (ui.tab === 'tiempo') renderAll();
+    if (manual) toast(tm.error, true);
+    return;
+  }
+  const l = tmLugar();
+  tm.cargando = true; tm.error = '';
+  if (ui.tab === 'tiempo') renderAll();
+  try {
+    const r = await callSync('tiempo', { municipio: l.municipio, lat: l.lat, lon: l.lon }, 60000);
+    if (!r.ok) {
+      throw new Error(r.error === 'clave' ? 'La clave de la hoja «Asesor» no coincide con la del script'
+        : r.error === 'accion desconocida' ? 'Falta poner el script nuevo de la hoja «Asesor» (Asesor 1.6.0, ver README)'
+          : (r.error || 'No se pudo leer el tiempo'));
+    }
+    tm.datos[l.id] = { r, cargado: new Date().toISOString() };
+    saveTm();
+    if (manual) toast('Tiempo actualizado');
+  } catch (e) {
+    tm.error = (e && e.message) || String(e);
+    if (manual) toast(tm.error, true);
+  } finally {
+    tm.cargando = false;
+    if (ui.tab === 'tiempo') renderSoon();
+  }
+}
+/* Todo lo que se pinta sale de aquí, con la hora del aparato */
+function tmCalc() {
+  const d = tm.datos[tm.lugar]; if (!d || !d.r) return null;
+  const ahora = new Date();
+  const horas = TM.horasAemet(d.r.pred);
+  const ev = TM.evaluarHoras(horas, ahora, tm.horasLluvia);
+  const p = Array.isArray(d.r.pred) ? d.r.pred[0] : d.r.pred;
+  const ob = TM.ultimaObs(d.r.obs);
+  const obReciente = !!(ob && ahora - ob.fecha < 90 * 60000);
+  const obEv = ob ? TM.evaluar(ob, ev.length ? TM.lluviaDespues(horas, horas.findIndex((x) => x.k === ev[0].k), tm.horasLluvia) : null, tm.horasLluvia) : null;
+  return { d, ahora, horas, ev, elaborado: p && p.elaborado, ob, obEv, obReciente, fr: TM.franjas(ahora) };
+}
+const tmN = (n, dec = 0) => (n == null || !isFinite(n) ? '—' : nf(n, 0, dec));
+const tmMotivos = (e) => (e.motivos.length ? e.motivos.map((m) => m.txt).join(' · ') : 'todo en rango');
+const tmHora = (h) => String(h).padStart(2, '0') + ':00';
+const tmTitulo = (s) => String(s || '').toLowerCase().replace(/(^|[\s(/-])(\p{L})/gu, (a, b, c) => b + c.toUpperCase());
+function tmDia(fecha) {
+  const hoyIso = hoy(), man = TM.sumarH(hoyIso, 0, 24).fecha;
+  const txt = new Date(fecha + 'T12:00:00').toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  const t = (fecha === hoyIso ? 'hoy · ' : fecha === man ? 'mañana · ' : '') + txt;
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function tmDatos(x, dt) {
+  const viento = x.viento == null ? '—' : tmN(x.viento) + (x.racha != null ? ` (ráfagas ${tmN(x.racha)})` : '') + ' km/h' + (x.dir && x.dir !== 'C' ? ' ' + x.dir : '');
+  const lluvia = x.ip ? 'Ip' : tmN(x.prec, 1) + ' mm';
+  return `<span><b>${tmN(x.temp)}</b> °C</span><span><b>${tmN(x.hr)}</b> %</span><span>💨 <b>${viento}</b></span><span>ΔT <b>${tmN(dt, 1)}</b></span><span>☔ ${lluvia}${x.prob != null ? ' · ' + tmN(x.prob) + ' %' : ''}</span>`;
+}
+function headTiempo() {
+  const l = tmLugar(), c = tmCalc();
+  if (!c || !c.ev.length) {
+    return `<div class="tm-ahora"><span class="dot"></span><div><b>Tiempo para tratar · ${esc(l.nombre)}</b><small>${tm.cargando ? 'Pidiendo la previsión a AEMET…' : 'Sin previsión en este aparato todavía'}</small></div></div>`;
+  }
+  // Ahora: el dato medido si es de la última hora y media; si no, la previsión de la hora en curso
+  const e = c.obReciente ? c.obEv : c.ev[0].ev;
+  const de = c.obReciente ? 'medido ' + haceTxt(c.ob.fecha.toISOString()) : 'según la previsión';
+  return `<div class="tm-ahora"><span class="dot ${TM_CLASE[e.nivel]}"></span><div><b>Ahora en ${esc(l.nombre)}: ${TM.NIVELES[e.nivel]}</b><small>${esc(tmMotivos(e))} · ${esc(de)}</small></div></div>`;
+}
+function viewTiempo() {
+  const l = tmLugar(), c = tmCalc();
+  let h = `<div class="seg">${TM.LUGARES.map((x) => `<button data-tmlug="${x.id}" aria-pressed="${tm.lugar === x.id}">${esc(x.nombre)}</button>`).join('')}</div>`;
+  const frs = TM.franjas(new Date());
+  h += `<div class="chips">${frs.map((f) => `<button class="chip" data-tmfr="${f.id}" aria-pressed="${tm.franja === f.id}">${esc(f.nombre)}</button>`).join('')}</div>`;
+  if (tm.error) h += `<div class="alert over" style="margin-bottom:10px"><div><div class="name">No se pudo actualizar</div><div class="sub">${esc(tm.error)}</div></div></div>`;
+  const pie = (c) => {
+    const el = c && c.elaborado ? new Date(c.elaborado).toLocaleString('es-ES', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="actions" style="margin-top:14px"><button class="btn" data-act="tmact" ${tm.cargando ? 'disabled' : ''}>${tm.cargando ? 'Actualizando…' : '↻ Actualizar'}</button></div>
+      <p class="small">Previsión de AEMET para el municipio de ${esc(l.munNombre)}${l.munNombre !== l.nombre ? ` (${esc(l.nombre)} es pedanía de ${esc(l.munNombre)} y AEMET no da previsión aparte)` : ''}${el ? ', elaborada el ' + esc(el) : ''}${c ? ' · traída ' + esc(haceTxt(c.d.cargado)) : ''}. Datos: © AEMET.</p>
+      <p class="small">Sin lluvia exigida tras tratar: ${tm.horasLluvia} h (⚙ Ajustes). Respeta la etiqueta de cada producto, no trates en floración y mira el viento en la finca antes de empezar.</p>`;
+  };
+  if (!c) return h + `<div class="empty">${tm.cargando ? 'Pidiendo la previsión a AEMET…' : 'Todavía no hay previsión en este aparato.'}</div>` + pie(null);
+
+  const fr = c.fr.find((f) => f.id === tm.franja) || c.fr[0];
+  // Dato medido (solo en «Ahora»)
+  if (fr.id === 'ahora') {
+    if (c.ob) {
+      const est = c.d.r.estacion || {};
+      h += `<div class="tm-h tm-obs ${TM_CLASE[c.obEv.nivel]}"><div class="tm-cab"><span>Medido ${esc(haceTxt(c.ob.fecha.toISOString()))}</span><span class="tm-ver">${TM.NIVELES[c.obEv.nivel]}</span></div>
+        <div class="tm-dat">${tmDatos(c.ob, c.obEv.dt)}</div>
+        <div class="tm-mot">${esc(tmMotivos(c.obEv))}</div>
+        <div class="tm-mot">Estación de AEMET ${esc(tmTitulo(est.ubi || c.ob.ubi))}${est.km != null ? ' · a ' + tmN(est.km, 1) + ' km' : ''}${c.obReciente ? '' : ' · <b>dato antiguo</b>'}</div></div>`;
+    } else if (c.d.r.obsError) h += `<p class="small">Sin dato medido: ${esc(c.d.r.obsError)}</p>`;
+  }
+  const ult = c.ev.length ? c.ev[c.ev.length - 1].k : '';
+  const k0 = c.ev.length ? c.ev[0].k : '';
+  const hs = fr.id === 'todo' ? c.ev : TM.enFranja(c.ev, fr);
+  if (!hs.length) {
+    const msg = fr.hasta < k0 ? 'Esta franja ya ha pasado.' : fr.desde > ult ? 'AEMET aún no da previsión hora a hora para esta franja. Vuelve a mirarlo más tarde.' : 'Sin horas de previsión en esta franja.';
+    return h + `<div class="empty">${msg}</div>` + pie(c);
+  }
+  const mv = TM.mejorVentana(hs);
+  const corta = fr.id !== 'todo' && fr.hasta > ult;
+  h += mv
+    ? `<div class="tm-mejor ${TM_CLASE[mv.nivel]}"><b>${mv.nivel === 0 ? 'Mejor ventana' : 'Ninguna hora buena · la menos mala'}: ${tmHora(mv.ini.h)}${mv.n > 1 ? ' a ' + tmHora(mv.fin.h) : ''}</b><small>${mv.n === 1 ? '1 hora' : mv.n + ' horas seguidas'}${mv.ini.fecha !== hoy() ? ' · ' + esc(tmDia(mv.ini.fecha)) : ''}${mv.nivel ? ' · con precaución' : ''}</small></div>`
+    : `<div class="tm-mejor mal"><b>No hay ninguna hora para tratar en esta franja</b><small>${esc(tmMotivos(hs[0].ev))}</small></div>`;
+  if (corta) h += `<p class="small">La previsión hora a hora de AEMET llega hasta ${esc(tmDia(c.ev[c.ev.length - 1].fecha))} a las ${tmHora(c.ev[c.ev.length - 1].h)}.</p>`;
+  let dia = '';
+  h += '<div class="list">';
+  for (const x of hs) {
+    if (x.fecha !== dia) { dia = x.fecha; h += `<div class="day tm-day">${esc(tmDia(dia))}</div>`; }
+    h += `<div class="tm-h ${TM_CLASE[x.ev.nivel]}"><div class="tm-cab"><span class="tm-hora">${tmHora(x.h)}</span><span class="tm-ver">${TM.NIVELES[x.ev.nivel]}</span></div>
+      <div class="tm-dat">${tmDatos(x, x.ev.dt)}</div>${x.ev.motivos.length ? `<div class="tm-mot">${esc(tmMotivos(x.ev))}</div>` : ''}</div>`;
+  }
+  return h + '</div>' + pie(c);
+}
+
 /* ---------- Arranque ---------- */
 async function init() {
   try {
-    const [s, m, y, pl] = await Promise.all([dbGet('state'), dbGet('mx'), dbGet('sync'), dbGet('planesAbonado')]);
+    const [s, m, y, pl, ti] = await Promise.all([dbGet('state'), dbGet('mx'), dbGet('sync'), dbGet('planesAbonado'), dbGet('tiempo')]);
     if (pl) pa = { ...pa, ...pl };
+    if (ti) tm = { ...tm, ...ti, cargando: false, error: '' };
     state = AL.migrar(s);
     if (m) mx = { ...mx, ...m };
     if (y) sync = { ...sync, ...y };
@@ -2034,7 +2172,7 @@ async function init() {
   prevSnap = structuredClone(state);
   if (mxOn() || paOn()) guardarConex();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  $$('.tab').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.tab; renderAll(); window.scrollTo(0, 0); }; });
+  $$('.tab').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.tab; renderAll(); window.scrollTo(0, 0); if (ui.tab === 'tiempo' && !tiempoAlDia()) cargarTiempo(); }; });
   $('#btnSettings').onclick = abrirAjustes;
   $('#mxStatus').onclick = abrirAjustes;
   $('#syncStatus').onclick = abrirAjustes;
@@ -2054,7 +2192,9 @@ async function init() {
   const alVolver = async () => { refreshMx({ auto: true }); try { await refreshPlanes({ auto: true }); } catch (_) {} runSync(); };
   window.addEventListener('online', alVolver);
   window.addEventListener('offline', renderStatus);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderSoon(); alVolver(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderSoon(); alVolver(); if (ui.tab === 'tiempo' && !tiempoAlDia()) cargarTiempo(); } });
+  // Pestaña Tiempo a la vista: cada minuto se repinta (la hora en curso cambia) y cada 30 minutos se pide la previsión
+  setInterval(() => { if (!document.hidden && ui.tab === 'tiempo') { if (!tiempoAlDia()) cargarTiempo(); else renderSoon(); } }, 60000);
   // Con la app a la vista, cada 3 minutos se recogen los cambios de los otros aparatos
   setInterval(() => { if (!document.hidden) { refreshPlanes({ auto: true }); runSync(); } }, 3 * 60000);
   alVolver();

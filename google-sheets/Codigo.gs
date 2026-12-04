@@ -25,9 +25,14 @@
  * Desde Asesor 1.4.0 las tareas de Organización con semana se copian al calendario de Google «Asesor»
  * (un evento de todo el día en el domingo de la semana, con aviso la víspera a las 8:00). Manda la app:
  * lo que se cambie a mano en Calendar se rehace en el siguiente envío. Permiso: ejecuta «autorizarCalendario».
+ *
+ * Desde Asesor 1.6.0 (pestaña «Tiempo») el script pide a AEMET OpenData la previsión horaria del municipio y el
+ * último dato de la estación más cercana. Necesita tu clave de AEMET en AEMET_API_KEY (no la subas a GitHub) y el
+ * permiso para conectar con servicios externos: ejecuta «probarAemet» una vez desde el editor.
  */
 
 const CLAVE = 'CAMBIA-ESTA-CLAVE'; // debe ser idéntica a la que escribes en la app (⚙ Ajustes → Copia a la hoja «Asesor»)
+const AEMET_API_KEY = 'PON-AQUI-TU-CLAVE-DE-AEMET'; // la que te llega por correo desde opendata.aemet.es (solo aquí, nunca en GitHub)
 
 const PERMITIDAS = ['Clientes', 'Visitas', 'Tratamientos', 'Planes', 'Cobros', 'Trabajos puntuales', 'Tareas', 'Tareas hechas'];
 const VERSION_MINIMA = '1.5.0'; // las versiones anteriores no conocen los trabajos puntuales ni las fincas puntuales y no deben subir la copia
@@ -51,6 +56,7 @@ function doPost(e) {
     if (req.accion === 'ping') return salida({ ok: true });
     if (req.accion === 'estado') return salida(leerEstado());
     if (req.accion === 'foto') return salida(guardarFoto(req));
+    if (req.accion === 'tiempo') return salida(tiempo(req));
     if (req.accion === 'bajar' || req.accion === 'subir' || req.accion === 'sincronizar') {
       // De uno en uno: nadie lee la copia mientras otro la está escribiendo
       const lock = LockService.getScriptLock();
@@ -283,4 +289,94 @@ function autorizar() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const padres = DriveApp.getFileById(ss.getId()).getParents();
   Logger.log('Hoja: ' + ss.getName() + ' · carpeta: ' + (padres.hasNext() ? padres.next().getName() : 'Mi unidad'));
+}
+
+/* ---------- Tiempo para tratamientos (1.6.0) ----------
+   La app pide «tiempo» con el código de municipio (INE, 5 cifras) y las coordenadas del lugar. Se devuelve la
+   previsión horaria de AEMET tal cual (la app la interpreta, así los cambios no obligan a tocar este script) y los
+   datos de las últimas horas de la estación de AEMET más cercana. Caché: previsión 30 min, estación 10 min. */
+const AEMET_URL = 'https://opendata.aemet.es/opendata/api';
+
+function textoAemet_(r) {
+  const ct = String((r.getHeaders() || {})['Content-Type'] || (r.getHeaders() || {})['content-type'] || '');
+  const m = ct.match(/charset=([\w-]+)/i);
+  return r.getContentText(m ? m[1] : 'ISO-8859-15');
+}
+
+/* AEMET responde en dos pasos: primero una dirección («datos») y después los datos. Hasta 3 intentos. */
+function aemet_(ruta) {
+  if (!AEMET_API_KEY || /PON-AQUI/.test(AEMET_API_KEY)) throw new Error('Falta tu clave de AEMET en el script (AEMET_API_KEY)');
+  let ultimo = '';
+  for (let i = 0; i < 3; i++) {
+    if (i) Utilities.sleep(1500 * i);
+    const r = UrlFetchApp.fetch(AEMET_URL + ruta + '?api_key=' + encodeURIComponent(AEMET_API_KEY), { muteHttpExceptions: true });
+    const code = r.getResponseCode();
+    if (code === 401) throw new Error('AEMET no acepta la clave: revisa AEMET_API_KEY');
+    if (code !== 200) { ultimo = 'HTTP ' + code; continue; }
+    let j; try { j = JSON.parse(textoAemet_(r)); } catch (e) { ultimo = 'respuesta no válida'; continue; }
+    if (j.estado === 401) throw new Error('AEMET no acepta la clave: revisa AEMET_API_KEY');
+    if (j.estado !== 200 || !j.datos) { ultimo = j.descripcion || ('estado ' + j.estado); continue; }
+    const d = UrlFetchApp.fetch(j.datos, { muteHttpExceptions: true });
+    if (d.getResponseCode() !== 200) { ultimo = 'datos HTTP ' + d.getResponseCode(); continue; }
+    try { return JSON.parse(textoAemet_(d)); } catch (e) { ultimo = 'datos no válidos'; }
+  }
+  throw new Error('AEMET no responde (' + ultimo + '). Prueba en unos minutos.');
+}
+
+function cacheLeer_(k) {
+  try { const v = CacheService.getScriptCache().get(k); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+}
+function cacheGuardar_(k, v, seg) {
+  try { CacheService.getScriptCache().put(k, JSON.stringify(v), seg); } catch (e) { /* demasiado grande para la caché: no pasa nada */ }
+}
+
+function kmEntre_(a1, o1, a2, o2) {
+  const R = 6371, r = Math.PI / 180;
+  const da = (a2 - a1) * r, dob = (o2 - o1) * r;
+  const x = Math.sin(da / 2) * Math.sin(da / 2) + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dob / 2) * Math.sin(dob / 2);
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+/* Estación de AEMET más cercana que mide temperatura, humedad y viento (se busca una vez cada 6 h) */
+function estacionCercana_(lat, lon) {
+  const k = 'est-' + lat.toFixed(3) + ',' + lon.toFixed(3);
+  const c = cacheLeer_(k); if (c) return c;
+  const todas = aemet_('/observacion/convencional/todas');
+  let best = null;
+  (todas || []).forEach(function (o) {
+    if (o.ta == null || o.hr == null || o.vv == null || o.lat == null || o.lon == null) return;
+    const km = kmEntre_(lat, lon, Number(o.lat), Number(o.lon));
+    if (!best || km < best.km) best = { idema: o.idema, ubi: o.ubi, lat: Number(o.lat), lon: Number(o.lon), alt: o.alt, km: Math.round(km * 10) / 10 };
+  });
+  if (!best) throw new Error('no hay estaciones con datos');
+  cacheGuardar_(k, best, 21600);
+  return best;
+}
+
+function tiempo(req) {
+  const mun = String(req.municipio || '').replace(/\D/g, '');
+  if (!/^\d{5}$/.test(mun)) return { ok: false, error: 'Municipio no válido' };
+  const out = { ok: true, municipio: mun, fecha: new Date().toISOString() };
+  let pred = cacheLeer_('pred-' + mun);
+  if (!pred) { pred = aemet_('/prediccion/especifica/municipio/horaria/' + mun); cacheGuardar_('pred-' + mun, pred, 1800); }
+  out.pred = pred;
+  const lat = Number(req.lat), lon = Number(req.lon);
+  if (isFinite(lat) && isFinite(lon)) {
+    try {
+      const est = estacionCercana_(lat, lon);
+      let obs = cacheLeer_('obs-' + est.idema);
+      if (!obs) { obs = aemet_('/observacion/convencional/datos/estacion/' + encodeURIComponent(est.idema)); cacheGuardar_('obs-' + est.idema, obs, 600); }
+      out.estacion = est;
+      out.obs = (obs || []).slice(-6);
+    } catch (e) { out.obsError = String((e && e.message) || e); }
+  }
+  return out;
+}
+
+/* Ejecútala una vez desde el editor: da el permiso de conectar con AEMET y comprueba la clave. Mira el registro. */
+function probarAemet() {
+  const r = tiempo({ municipio: '30029', lat: 38.0406, lon: -1.4863 });
+  const p = Array.isArray(r.pred) ? r.pred[0] : r.pred;
+  Logger.log('Previsión de ' + (p && p.nombre) + ' elaborada ' + (p && p.elaborado) + ' · días: ' + ((p && p.prediccion && p.prediccion.dia) || []).length);
+  Logger.log(r.estacion ? 'Estación más cercana: ' + r.estacion.ubi + ' (' + r.estacion.idema + ') a ' + r.estacion.km + ' km' : 'Sin estación: ' + r.obsError);
 }
