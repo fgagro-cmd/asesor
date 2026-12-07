@@ -5,7 +5,7 @@ App para el móvil, la tablet y el ordenador que une **Visitas**, el **Generador
 - **Visitas**: fincas que toca visitar, seguimientos pendientes, nueva visita con plagas por nivel, estado fenológico, acción pendiente y fotos.
 - **Tratamientos**: recomendación con orden de mezcla, plantillas, imagen para WhatsApp, historial y Excel.
 - **Organización** (desde la 1.4.0): tareas de clientes por semana (visitas, seguimientos, tratamientos, planes y otras), con prioridad, filtros y calendario «Asesor» de Google.
-- **Tiempo** (desde la 1.6.0): semáforo hora a hora para tratar en Mula o Yéchar, con la previsión de AEMET y el dato medido en la estación más cercana.
+- **Tiempo** (desde la 1.6.0): semáforo hora a hora para tratar en Mula y Yéchar (un solo lugar desde la 1.6.1), con la previsión de AEMET y el dato medido en la estación más cercana.
 - **Clientes**: ficha de cada cliente (última visita, fincas que tocan, visitas, tratamientos, trabajos puntuales, planes y cobros), planes de abonado enviados por mes, cobros y **trabajos puntuales** (desde la 1.5.0).
 
 Clientes, fincas y cultivos salen de los **maestros** (Drive › Apps › Maestros). Cada aparato guarda sus datos y funciona sin conexión. Desde la **1.2.0** la hoja **«Asesor»** (Drive › Apps › Asesor) es la copia común de todos tus aparatos: cada cambio se envía solo, cada 3 minutos (y al abrir la app) se recogen los cambios de los otros aparatos, y si un mismo dato se cambia en dos sitios se queda el cambio más reciente. Los borrados también pasan de un aparato a otro. Las fotos se suben a la carpeta «Fotos de visitas» junto a esa hoja.
@@ -116,9 +116,9 @@ Trabajos sueltos con precio cerrado, aparte de la cuota mensual: Clientes › **
 - 1.5.2: la regla «todos sus planes de Planes de abonado» no cuenta los planes dados de baja desde ese mes (el script de Planes de abonado manda la baja desde el 02/12/2026; con el script anterior funciona como en la 1.5.1).
 
 ## Tiempo para tratamientos (1.6.0)
-Pestaña **Tiempo**: elige **Mula** o **Yéchar** y la franja (Ahora, Esta tarde, Esta noche, Madrugada, Mañana, Mañana noche o Todo). Cada hora sale como **Buena**, **Con precaución** o **No tratar**, con el motivo, y arriba la **mejor ventana** (las horas buenas seguidas más largas).
+Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Esta tarde, Esta noche, Madrugada, Mañana, Mañana noche o Todo). Cada hora sale como **Buena**, **Con precaución** o **No tratar**, con el motivo, y arriba la **mejor ventana** (las horas buenas seguidas más largas).
 
-- **Datos**: previsión hora a hora de AEMET para el municipio (Yéchar es pedanía de Mula: AEMET le da la misma previsión) y, en «Ahora», el último dato medido en la estación de AEMET más cercana. AEMET da hora a hora solo los primeros días; más allá la app avisa de hasta dónde llega.
+- **Datos**: previsión hora a hora de AEMET para el municipio (Yéchar es pedanía de Mula: AEMET da la misma previsión, por eso hay un solo lugar) y, en «Ahora», el último dato medido en la estación de AEMET más cercana. AEMET da hora a hora solo los primeros días; más allá la app avisa de hasta dónde llega.
 - **Reglas** (las de tu guía, como la skill de ventana de tratamiento): viento ideal 3–12 km/h, precaución 12–16 o calma, no tratar >16 · temperatura ideal 12–25 °C, precaución <12 o 25–30, no tratar >30 · humedad ideal 60–85 %, precaución 50–60 o >85, no tratar <50 · Delta T ideal 2–8, precaución 8–10, no tratar <2 o >10 · lluvia: no tratar si llueve o se prevé lluvia en las horas siguientes (6 por defecto, se cambia en ⚙ Ajustes) o la probabilidad pasa del 50 %; precaución entre 20 y 50 % o con «Ip». Cada hora se queda con lo peor. Las ráfagas se muestran pero no cuentan.
 - **Cuándo se actualiza**: al abrir la pestaña si los datos tienen más de 30 minutos, cada 30 minutos con la pestaña a la vista y con «↻ Actualizar». Sin conexión se ve la última previsión traída.
 - La previsión es del municipio, no de la parcela: mira el viento en la finca y respeta la etiqueta de cada producto.

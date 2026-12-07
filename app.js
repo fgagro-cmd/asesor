@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '1.6.0';
+const APP_VERSION = '1.6.1';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -2109,14 +2109,14 @@ function headTiempo() {
 }
 function viewTiempo() {
   const l = tmLugar(), c = tmCalc();
-  let h = `<div class="seg">${TM.LUGARES.map((x) => `<button data-tmlug="${x.id}" aria-pressed="${tm.lugar === x.id}">${esc(x.nombre)}</button>`).join('')}</div>`;
+  let h = TM.LUGARES.length > 1 ? `<div class="seg">${TM.LUGARES.map((x) => `<button data-tmlug="${x.id}" aria-pressed="${tm.lugar === x.id}">${esc(x.nombre)}</button>`).join('')}</div>` : '';
   const frs = TM.franjas(new Date());
   h += `<div class="chips">${frs.map((f) => `<button class="chip" data-tmfr="${f.id}" aria-pressed="${tm.franja === f.id}">${esc(f.nombre)}</button>`).join('')}</div>`;
   if (tm.error) h += `<div class="alert over" style="margin-bottom:10px"><div><div class="name">No se pudo actualizar</div><div class="sub">${esc(tm.error)}</div></div></div>`;
   const pie = (c) => {
     const el = c && c.elaborado ? new Date(c.elaborado).toLocaleString('es-ES', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
     return `<div class="actions" style="margin-top:14px"><button class="btn" data-act="tmact" ${tm.cargando ? 'disabled' : ''}>${tm.cargando ? 'Actualizando…' : '↻ Actualizar'}</button></div>
-      <p class="small">Previsión de AEMET para el municipio de ${esc(l.munNombre)}${l.munNombre !== l.nombre ? ` (${esc(l.nombre)} es pedanía de ${esc(l.munNombre)} y AEMET no da previsión aparte)` : ''}${el ? ', elaborada el ' + esc(el) : ''}${c ? ' · traída ' + esc(haceTxt(c.d.cargado)) : ''}. Datos: © AEMET.</p>
+      <p class="small">Previsión de AEMET para el municipio de ${esc(l.munNombre)} (vale para Mula y Yéchar)${el ? ', elaborada el ' + esc(el) : ''}${c ? ' · traída ' + esc(haceTxt(c.d.cargado)) : ''}. Datos: © AEMET.</p>
       <p class="small">Sin lluvia exigida tras tratar: ${tm.horasLluvia} h (⚙ Ajustes). Respeta la etiqueta de cada producto, no trates en floración y mira el viento en la finca antes de empezar.</p>`;
   };
   if (!c) return h + `<div class="empty">${tm.cargando ? 'Pidiendo la previsión a AEMET…' : 'Todavía no hay previsión en este aparato.'}</div>` + pie(null);
@@ -2161,6 +2161,9 @@ async function init() {
     const [s, m, y, pl, ti] = await Promise.all([dbGet('state'), dbGet('mx'), dbGet('sync'), dbGet('planesAbonado'), dbGet('tiempo')]);
     if (pl) pa = { ...pa, ...pl };
     if (ti) tm = { ...tm, ...ti, cargando: false, error: '' };
+    // 1.6.1: un solo lugar (Mula · Yéchar). Lo guardado de «Yéchar» o de otras coordenadas se vuelve a pedir.
+    if (!TM.LUGARES.some((l) => l.id === tm.lugar)) tm.lugar = TM.LUGARES[0].id;
+    for (const k of Object.keys(tm.datos || {})) if (!TM.LUGARES.some((l) => l.id === k)) delete tm.datos[k];
     state = AL.migrar(s);
     if (m) mx = { ...mx, ...m };
     if (y) sync = { ...sync, ...y };

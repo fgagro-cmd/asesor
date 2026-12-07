@@ -4,11 +4,10 @@
    semáforo hora a hora para tratar, con los umbrales de la guía de Francis (viento, temperatura, humedad,
    Delta T y lluvia). Sin DOM: se puede probar fuera del navegador. */
 (function (root) {
-  // Lugares. AEMET solo da previsión por municipio: Yéchar es pedanía de Mula y usa la de Mula;
-  // sus coordenadas sirven para elegir la estación de medición más cercana.
+  // Un solo lugar (1.6.1): AEMET solo da previsión por municipio y Yéchar es pedanía de Mula, así que la previsión
+  // es la misma. Las coordenadas (entre Mula y Yéchar) sirven para elegir la estación de medición más cercana.
   const LUGARES = [
-    { id: 'mula', nombre: 'Mula', municipio: '30029', munNombre: 'Mula', lat: 38.0406, lon: -1.4863 },
-    { id: 'yechar', nombre: 'Yéchar', municipio: '30029', munNombre: 'Mula', lat: 38.0732, lon: -1.4437 }
+    { id: 'mula', nombre: 'Mula · Yéchar', municipio: '30029', munNombre: 'Mula', lat: 38.057, lon: -1.465 }
   ];
 
   // Umbrales de la guía (los mismos que la skill «ventana de tratamiento»)
