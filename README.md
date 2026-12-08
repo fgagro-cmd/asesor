@@ -1,7 +1,10 @@
 # Asesor · FG Agro
 
-App para el móvil, la tablet y el ordenador que une **Visitas**, el **Generador de tratamientos** y **Clientes**:
+App para el móvil, la tablet y el ordenador que une **Visitas**, el **Generador de tratamientos** y **Clientes**.
 
+Pestañas (desde la 2.0.0, en este orden): Resumen · Clientes · Visitas · Tratamientos · Tiempo · Organización.
+
+- **Resumen** (desde la 2.0.0, la app se abre aquí): lo que toca (tareas de la semana, fincas por visitar, seguimientos, planes sin enviar), dinero y planes (pendiente de cobro, cobrado, planes enviados) y la evolución mes a mes de este año frente al anterior (ingresos, planes, clientes y fincas). Botón **Informes**.
 - **Visitas**: fincas que toca visitar, seguimientos pendientes, nueva visita con plagas por nivel, estado fenológico, acción pendiente y fotos.
 - **Tratamientos**: recomendación con orden de mezcla, plantillas, imagen para WhatsApp, historial y Excel.
 - **Organización** (desde la 1.4.0): tareas de clientes por semana (visitas, seguimientos, tratamientos, planes y otras), con prioridad, filtros y calendario «Asesor» de Google.
@@ -20,10 +23,11 @@ El repositorio es público: **no lleva ningún dato de clientes**. Los datos se 
 |---|---|
 | `index.html`, `style.css`, `app.js` | La app |
 | `logic.js` | Cálculos (visitas, planes y cobros, importación, tablas de la hoja, fusión entre aparatos) |
+| `informes.js` | Informes en PDF y Excel (2.0.0): clientes por cultivo, visitas, tratamientos, deudas, extracto de deuda y resumen anual de un cliente |
 | `tiempo.js` | Tiempo para tratamientos (1.6.0): lee la previsión de AEMET y aplica los umbrales de la guía |
 | `maestros.js` | Enlace con los maestros (el mismo que en Ventas, Gestión fincas y AgroServicios) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Instalación y funcionamiento sin conexión |
-| `vendor/` | Letras de la tarjeta, html2canvas (imagen) y xlsx (Excel) |
+| `vendor/` | Letras de la tarjeta, html2canvas (imagen), xlsx (Excel) y jsPDF con autotable (PDF de los informes, licencia MIT) |
 | `google-sheets/Codigo.gs` | Script de la hoja «Asesor» |
 | `google-sheets/Maestros-Codigo.gs` | Script de los maestros, versión que añade cultivos nuevos a una finca |
 
@@ -130,3 +134,12 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 4. Guarda. En el desplegable de funciones elige **probarAemet** → **Ejecutar** → acepta el permiso nuevo («Conectarse a un servicio externo»). En el registro de ejecución debe salir «Previsión de Mula…» y «Estación más cercana…».
 5. **Implementar → Gestionar implementaciones** → lápiz ✏ → Versión: **Nueva versión** → **Implementar**. La dirección no cambia.
 6. En el móvil, abre Asesor con conexión hasta ver «Asesor 1.6.0» al final de ⚙ Ajustes y entra en **Tiempo**.
+
+## Asesor 2.0.0: Resumen, filtro por cultivo e informes
+
+- **Resumen**: primera pestaña. Las tarjetas llevan a su sitio (Organización, Toca visitar, Seguimientos, Planes, Cobros; «Pendiente de cobro» abre el informe de deudas). Los ingresos de cada mes son la cuota de ese mes (cobrada o no) más los trabajos puntuales del mes; los meses que faltan del año salen como «previsto». El pendiente de cobro se calcula igual que en Finanzas (cuotas vencidas de todos los años, el mes en curso incluido, y puntuales sin cobrar).
+- **Fincas en la evolución**: no hay histórico; desde la 2.0.0 se guarda una foto de cada mes (clientes, fincas y planes) en los ajustes, que viaja a los otros aparatos.
+- **Filtro por cultivo** en Clientes › Fichas y en Visitas › Toca visitar. En Clientes, al elegir un cultivo salen sus fincas agrupadas por cliente, con la última visita y las plagas anotadas en ese cultivo. **Planificar visitas** pasa a Organización las fincas marcadas (salen marcadas todas menos las visitadas en los últimos 7 días; las ya planificadas no se repiten), con semana, prioridad y un motivo opcional.
+- **Informes** (botón en Resumen y, para un cliente, en su ficha): PDF con la cabecera de la marca y los datos del pie de ⚙ Ajustes › Informes, y el mismo contenido en Excel. Se crean en el aparato, sin conexión, y se comparten (WhatsApp, correo, Drive) o se guardan.
+- **Tablet**: vertical y horizontal. En horizontal con poca altura las pestañas de la columna se hacen más bajas para que quepan las seis.
+- Sin cambio en el script de la hoja «Asesor» ni en los datos guardados.

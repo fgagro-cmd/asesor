@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '2.0.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -214,6 +214,7 @@ async function refreshMx({ auto = false, manual = false } = {}) {
     const prueba = structuredClone(state);
     const res = AL.aplicarMaestros(prueba, IX, uid);
     if (JSON.stringify(prueba) !== JSON.stringify(state)) { state = prueba; persist(); }
+    tomarFoto();
     if (manual) toast(res.nuevos ? 'Maestros leídos · ' + plural(res.nuevos, 'cliente nuevo', 'clientes nuevos') + ' de asesoría' : 'Maestros al día');
   } catch (e) { mx.lastError = e.message || String(e); saveMx(); if (manual) toast(mx.lastError, true); }
   finally { mxRunning = false; renderAll(); redrawSheet(); }
@@ -453,7 +454,7 @@ function calStatusText() {
 }
 
 /* ---------- Pestañas ---------- */
-const ui = { tab: 'visitas', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '' };
+const ui = { tab: 'resumen', cultC: '', cultV: '', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '' };
 const nomCli = (id) => { const c = AL.cliente(state, id); return c ? c.nombre : '(sin cliente)'; };
 const fincasEst = () => AL.fincasEstado(state, IX, hoy());
 
@@ -513,7 +514,8 @@ function renderAll() {
   $$('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
   const head = $('#head'), view = $('#view'), fab = $('#fab');
   fab.hidden = false;
-  if (ui.tab === 'visitas') { head.innerHTML = headVisitas(); view.innerHTML = viewVisitas(); $('#fabLabel').textContent = 'Nueva visita'; }
+  if (ui.tab === 'resumen') { head.innerHTML = headResumen(); view.innerHTML = viewResumen(); fab.hidden = true; }
+  else if (ui.tab === 'visitas') { head.innerHTML = headVisitas(); view.innerHTML = viewVisitas(); $('#fabLabel').textContent = 'Nueva visita'; }
   else if (ui.tab === 'trat') { head.innerHTML = headTrat(); view.innerHTML = viewTrat(); $('#fabLabel').textContent = 'Nuevo tratamiento'; }
   else if (ui.tab === 'org') { head.innerHTML = headOrg(); view.innerHTML = viewOrg(); $('#fabLabel').textContent = 'Nueva tarea'; }
   else if (ui.tab === 'tiempo') { head.innerHTML = headTiempo(); view.innerHTML = viewTiempo(); fab.hidden = true; }
@@ -522,6 +524,7 @@ function renderAll() {
     $('#fabLabel').textContent = ui.cSeg === 'fichas' ? 'Cliente' : ui.cSeg === 'punt' ? 'Trabajo puntual' : 'Cliente en ' + ui.year;
   }
   wireView();
+  if (ui.tab === 'resumen') pintarGraficos();
   renderStatus();
   const nToca = fincasEst().filter((x) => x.e.toca).length, nSeg = AL.seguimientos(state).filter((v) => v.seg && v.seg < hoy()).length;
   const bv = $('#badgeVis'); bv.textContent = nSeg || ''; bv.hidden = !nSeg;
@@ -583,12 +586,15 @@ function viewVisitas() {
   const buscador = (extra = '') => `<div class="toolbar"><input class="grow" type="search" id="qV" placeholder="Buscar finca, cliente o cultivo" value="${esc(ui.qV)}" autocomplete="off">${extra}</div>`;
   const nada = '<div class="empty">Nada coincide con la búsqueda.</div>';
   if (ui.vSeg === 'toca') {
-    const fe = fincasEst();
+    const fe0 = fincasEst();
+    if (ui.cultV && !AL.cultivosDe(fe0).some((c) => N(c.nombre) === N(ui.cultV))) ui.cultV = '';
+    const fe = fe0.filter((x) => AL.tieneCultivo(x.f, ui.cultV));
     // Al buscar se mira en todas las fincas, no solo en las que tocan
     const L = q ? fe.filter((x) => coincide(fincaTexto(x), q)) : ui.vTodas ? fe : fe.filter((x) => x.e.toca);
-    return seg + buscador(`<button class="chip sm" data-vtodas aria-pressed="${ui.vTodas}">Ver todas (${fe.length})</button>`) +
-      (q ? `<p class="small" style="margin:0 2px 8px">${plural(L.length, 'finca encontrada', 'fincas encontradas')} entre todas las fincas</p>` : '') +
-      (L.length ? `<div class="list">${L.map(filaFinca).join('')}</div>` : q ? nada : `<div class="empty">${fe.length ? 'Ninguna finca pasada de plazo 👍' : 'Sin fincas: conecta los maestros en ⚙ Ajustes.'}</div>`);
+    const cv = ui.cultV ? `<div class="cult-res"><div><b>${plural(fe.length, 'finca', 'fincas')}</b> de ${esc(ui.cultV.toLowerCase())} · ${fe.filter((x) => x.e.toca).length} ${fe.filter((x) => x.e.toca).length === 1 ? 'toca' : 'tocan'} visitar</div><button class="btn primary sm" data-planc="${esc(ui.cultV)}">📅 Planificar visitas</button></div>` : '';
+    return seg + buscador(`<button class="chip sm" data-vtodas aria-pressed="${ui.vTodas}">Ver todas (${fe.length})</button>`) + chipsCultivo(fe0, ui.cultV, 'data-cultv') + cv +
+      (q ? `<p class="small" style="margin:0 2px 8px">${plural(L.length, 'finca encontrada', 'fincas encontradas')} entre todas las fincas${ui.cultV ? ' de ' + esc(ui.cultV.toLowerCase()) : ''}</p>` : '') +
+      (L.length ? `<div class="list">${L.map(filaFinca).join('')}</div>` : q ? nada : `<div class="empty">${fe.length ? 'Ninguna finca' + (ui.cultV ? ' de ' + esc(ui.cultV.toLowerCase()) : '') + ' pasada de plazo 👍' : 'Sin fincas: conecta los maestros en ⚙ Ajustes.'}</div>`);
   }
   if (ui.vSeg === 'seg') {
     const L = AL.seguimientos(state).filter((v) => !q || coincide(visitaTexto(v), q));
@@ -657,6 +663,10 @@ function viewClientes() {
   const ini = inicioVacio(); if (ini) return ini;
   const seg = `<div class="seg">${[['fichas', 'Fichas'], ['planes', 'Planes'], ['cobros', 'Cobros'], ['punt', 'Puntuales']].map(([k, t]) => `<button data-cseg="${k}" aria-pressed="${ui.cSeg === k}">${t}</button>`).join('')}</div>`;
   if (ui.cSeg === 'fichas') {
+    const feC = fincasEst();
+    if (ui.cultC && !AL.cultivosDe(feC).some((c) => N(c.nombre) === N(ui.cultC))) ui.cultC = '';
+    const barraC = `<div class="toolbar"><input class="grow" type="search" id="qC" placeholder="${ui.cultC ? 'Buscar cliente o finca' : 'Buscar cliente'}" value="${esc(ui.qC)}"></div>` + chipsCultivo(feC, ui.cultC, 'data-cultc');
+    if (ui.cultC) return seg + barraC + vistaCultivo(ui.cultC, ui.qC.trim());
     const q = N(ui.qC);
     const L = [...AL.delAsesor(state), ...AL.soloPuntuales(state)].filter((c) => !q || N(c.nombre).includes(q));
     const rows = L.map((c) => {
@@ -670,7 +680,7 @@ function viewClientes() {
         <div class="sub">${punt ? plural(nP, 'trabajo puntual', 'trabajos puntuales') : plural(fs.length, 'finca', 'fincas')} · ${u ? 'última visita ' + fF(u.fecha) : 'sin visitas'}</div></div>
         <div class="side">${toca && !baja ? `<div class="neg" style="font-weight:700">${toca}</div><div class="small">toca${toca === 1 ? '' : 'n'}</div>` : ''}</div></button>`;
     }).join('');
-    return seg + `<div class="toolbar"><input class="grow" type="search" id="qC" placeholder="Buscar cliente" value="${esc(ui.qC)}"></div>` +
+    return seg + barraC +
       (rows ? `<div class="list">${rows}</div>` : '<div class="empty">Ningún cliente coincide.</div>');
   }
   if (ui.cSeg === 'punt') {
@@ -725,6 +735,12 @@ function wireView() {
   wirePuntuales(v);
   $$('[data-mes]', v).forEach((b) => { b.onclick = () => { ui.month = +b.dataset.mes; renderAll(); }; });
   $$('[data-act="ajustes"]', v).forEach((b) => { b.onclick = abrirAjustes; });
+  $$('[data-act="informes"]', v).forEach((b) => { b.onclick = abrirInformes; });
+  $$('[data-ir]', v).forEach((b) => { b.onclick = () => irA(b.dataset.ir); });
+  $$('[data-cultc]', v).forEach((b) => { b.onclick = () => { ui.cultC = b.dataset.cultc; renderAll(); }; });
+  $$('[data-cultv]', v).forEach((b) => { b.onclick = () => { ui.cultV = b.dataset.cultv; renderAll(); }; });
+  $$('[data-planc]', v).forEach((b) => { b.onclick = () => abrirPlanificar(b.dataset.planc); });
+  $$('.chips.cult', v).forEach((c) => { const on = $('[aria-pressed="true"]', c); if (on && on.scrollIntoView && c.scrollWidth > c.clientWidth) c.scrollLeft = Math.max(0, on.offsetLeft - c.clientWidth / 2 + on.offsetWidth / 2); });
   $$('[data-tmlug]', v).forEach((b) => { b.onclick = () => { tm.lugar = b.dataset.tmlug; tm.error = ''; saveTm(); renderAll(); if (!tiempoAlDia()) cargarTiempo(); }; });
   $$('[data-tmfr]', v).forEach((b) => { b.onclick = () => { tm.franja = b.dataset.tmfr; renderAll(); }; });
   $$('[data-act="tmact"]', v).forEach((b) => { b.onclick = () => cargarTiempo({ manual: true }); });
@@ -809,12 +825,16 @@ function viewOrg() {
       const dom = g >= 0 && g <= 2 ? ' · hasta el domingo ' + fechaCorta(AL.domingoEn(h, g)) : '';
       html += `<div class="day sem${g === -1 ? ' neg' : ''}">${GRUPOS[g]}${dom} <span>· ${L.filter((x) => AL.grupoSemana(x, h) === g).length}</span></div><div class="list">`;
     }
-    const venc = AL.vencida(t, h);
-    html += `<button class="row tarea prio-${(t.prioridad || 'Media').toLowerCase()}${venc ? ' venc' : ''}" data-tarea="${esc(t.id)}"><div class="main"><div class="name">${ICONO_TIPO[t.tipo] || ''} ${esc(textoTarea(t))}</div>
-      <div class="sub"><span class="pill prio">${esc(t.prioridad || 'Media')}</span>${esc([t.tipo, t.cli ? nomCli(t.cli) : '', t.tipo !== 'Visita' ? t.finNom : ''].filter(Boolean).join(' · '))}</div></div>
-      <div class="side small${venc ? ' neg' : ''}">${esc(semanaTxt(t))}</div></button>`;
+    html += filaTarea(t, h);
   }
   return html + '</div><p class="small" style="margin:14px 4px">Las visitas se cierran solas al guardar una visita a esa finca. Las demás: abre la tarea y pulsa el botón de terminar.</p>';
+}
+
+function filaTarea(t, h = hoy()) {
+  const venc = AL.vencida(t, h);
+  return `<button class="row tarea prio-${(t.prioridad || 'Media').toLowerCase()}${venc ? ' venc' : ''}" data-tarea="${esc(t.id)}"><div class="main"><div class="name">${ICONO_TIPO[t.tipo] || ''} ${esc(textoTarea(t))}</div>
+      <div class="sub"><span class="pill prio">${esc(t.prioridad || 'Media')}</span>${esc([t.tipo, t.cli ? nomCli(t.cli) : '', t.tipo !== 'Visita' ? t.finNom : ''].filter(Boolean).join(' · '))}</div></div>
+      <div class="side small${venc ? ' neg' : ''}">${esc(semanaTxt(t))}</div></button>`;
 }
 
 let ftar = null;
@@ -947,6 +967,8 @@ function fichaHTML(c) {
     html += `<p class="small" style="margin:0 2px 8px">${plural(r.planes, 'plan', 'planes')} · ${eur(r.precio)}/mes · cobrado ${eur(cob)} · pendiente ${eur(pend)}</p>
       <div class="mgrid">${AL.MC.map((n, i) => `<div class="mcell ${i === m ? 'now' : ''}"><b>${n}</b>${r.planes > 0 ? `<div class="e ${r.env[i]}">${{ E: 'Enviado', N: 'Falta', A: 'N/A' }[r.env[i]]}</div>` : ''}<div class="c ${r.cob[i] ? 'si' : ''}">${r.cob[i] ? 'Cobrado' : (AL.enRango(c, y, i) && Number(r.imp[i]) ? eur0(r.imp[i]) : '—')}</div></div>`).join('')}</div>`;
   } else html += `<div class="actions"><button class="btn" data-f="plancob">Añadir a planes y cobros ${y}</button></div>`;
+  html += `<div class="sec"><h3>Informes</h3></div>
+    <div class="actions two"><button class="btn" data-f="infanual">📘 Resumen anual</button><button class="btn" data-f="infext">🧾 Extracto de deuda</button></div>`;
   html += `<div class="sec"><h3>Cliente</h3></div>
     <button class="switch" data-f="ases" role="switch" aria-checked="${!!c.ases}">Mostrar en Asesor<i></i></button>
     <div class="grid2"><label class="fld"><span>Primer mes de asesoramiento</span><input type="month" id="fAlta" value="${esc(c.alta || '')}"></label>
@@ -966,6 +988,8 @@ function wireFicha(body, c) {
   on('enlazar', () => abrirEnlazarCliente(c.id));
   on('ases', () => { commit((s) => { const x = AL.cliente(s, c.id); x.ases = !x.ases; if (x.ases) x.punt = false; }); redrawSheet(); toast(AL.cliente(state, c.id).ases ? 'Se muestra en Asesor' : 'Oculto de las listas de Asesor (sus datos se conservan)'); });
   on('puntual', () => abrirPuntualForm(null, { cli: c.id }));
+  on('infanual', () => reopen(() => abrirInforme('anual', { cli: c.id })));
+  on('infext', () => reopen(() => abrirInforme('extracto', { cli: c.id })));
   $$('[data-fpunt]', body).forEach((b) => { b.onclick = () => { const id = b.dataset.fpunt; commit((s) => { if (!s.finPunt) s.finPunt = {}; if (s.finPunt[id]) delete s.finPunt[id]; else s.finPunt[id] = true; }); redrawSheet(); toast(AL.fincaPuntual(state, id) ? 'Finca puntual: ya no sale en «Toca visitar»' : 'La finca vuelve a «Toca visitar»'); }; });
   wirePuntuales(body);
   $$('[data-ffin]', body).forEach((b) => { b.onclick = () => abrirVisitaForm({ cli: c.id, fin: b.dataset.ffin }); });
@@ -1820,6 +1844,12 @@ function abrirAjustes() {
       <h3>Recomendaciones de tratamiento</h3>
       <label class="fld"><span>Marca / firma de la tarjeta</span><input type="text" id="ajMarca" value="${esc(state.ajustes.marca || '')}" placeholder="FG Agro"></label>
       <div class="actions two"><button class="btn" id="ajProd">Productos (${state.productos.length})</button><button class="btn" id="ajPlant">Plantillas (${state.plantillas.length})</button></div>
+      <h3>Informes en PDF</h3>
+      <p class="small">La cabecera lleva la marca de arriba. Estos datos salen al pie de cada página (si los dejas vacíos, no sale nada).</p>
+      <label class="fld"><span>Nombre</span><input type="text" id="ajInfT" autocomplete="off" value="${esc(state.ajustes.infTitular || '')}" placeholder="Ej. Francis Gabarrón · Ingeniero técnico agrícola"></label>
+      <div class="grid2"><label class="fld"><span>Teléfono</span><input type="text" inputmode="tel" id="ajInfTel" autocomplete="off" value="${esc(state.ajustes.infTelefono || '')}"></label>
+      <label class="fld"><span>Correo</span><input type="text" inputmode="email" id="ajInfMail" autocomplete="off" value="${esc(state.ajustes.infEmail || '')}"></label></div>
+      <label class="fld"><span>Nota al pie del extracto de deuda</span><input type="text" id="ajInfNota" autocomplete="off" value="${esc(state.ajustes.notaExtracto != null ? state.ajustes.notaExtracto : 'Importes sin IVA.')}"></label>
       <h3>Frecuencia de visita (días entre visitas)</h3>
       <div class="grid3">${AL.MC.map((n, i) => `<label class="fld"><span>${n}</span><input type="text" inputmode="numeric" data-dia="${i + 1}" value="${esc(state.ajustes.dias[i + 1])}"></label>`).join('')}</div>
       <h3>Listas</h3>
@@ -1840,6 +1870,7 @@ function abrirAjustes() {
       tm.horasLluvia = n; saveTm(); renderAll(); toast('Guardado');
     };
     $('#ajMarca', body).onchange = (e) => commit((s) => { s.ajustes.marca = e.target.value.trim(); });
+    [['#ajInfT', 'infTitular'], ['#ajInfTel', 'infTelefono'], ['#ajInfMail', 'infEmail'], ['#ajInfNota', 'notaExtracto']].forEach(([sel, k]) => { $(sel, body).onchange = (e) => { commit((s) => { s.ajustes[k] = e.target.value.trim(); }, { render: false }); toast('Guardado'); }; });
     $('#ajProd', body).onclick = () => reopen(abrirProductos);
     $('#ajPlant', body).onclick = () => reopen(abrirPlantillas);
     $('#ajListas', body).onclick = () => {
@@ -2155,6 +2186,355 @@ function viewTiempo() {
   return h + '</div>' + pie(c);
 }
 
+/* ---------- Resumen (2.0.0) ----------
+   Pestaña inicial: lo que toca (tareas, fincas, seguimientos, planes), dinero y planes, y la evolución mes a mes
+   de este año frente al anterior. Los ingresos son la cuota de cada mes (cobrada o no) más los trabajos puntuales del mes. */
+const mesNombre = (m) => AL.MES[m].toLowerCase();
+function datosResumen() {
+  const H = HOYM(), h = hoy();
+  const ev = AL.evolucion(state, H.y), ant = AL.evolucion(state, H.y - 1);
+  const D = AL.deudas(state, h);
+  const deuda = D.reduce((a, d) => a + d.total, 0);
+  const anio = ev.meses.reduce((a, x) => a + x.total, 0);
+  const cobrado = ev.meses.reduce((a, x) => a + x.cobrado, 0);
+  const hastaHoy = ev.meses.filter((x) => x.m <= H.m).reduce((a, x) => a + x.total, 0);
+  return { H, h, ev, ant, D, deuda, anio, cobrado, hastaHoy, pl: AL.statsPlanes(state, H.y, H.m) };
+}
+function headResumen() {
+  const r = datosResumen();
+  return `<div class="kpis">${kpi('Asesoría ' + r.H.y, eur0(r.anio))}${kpi('Cobrado ' + r.H.y, eur0(r.cobrado))}${kpi('Pendiente de cobro', eur0(r.deuda), r.deuda ? 'warn' : '')}${kpi('Planes ' + AL.MC[r.H.m], r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '')}</div>`;
+}
+const tile = (ir, titulo, valor, sub = '', cls = '', extra = '') => `<button class="rtile ${cls}" data-ir="${esc(ir)}"><span class="rt-t">${esc(titulo)}</span><strong>${valor}</strong>${sub ? `<span class="rt-s">${sub}</span>` : ''}${extra}</button>`;
+const barra = (p) => `<span class="rt-bar"><i style="width:${Math.max(0, Math.min(100, Math.round(p * 100)))}%"></i></span>`;
+function viewResumen() {
+  const ini = inicioVacio(); if (ini) return ini;
+  const r = datosResumen(), h = r.h;
+  const fe = fincasEst(), toca = fe.filter((x) => x.e.toca).length;
+  const segs = AL.seguimientos(state), segV = segs.filter((v) => v.seg && v.seg < h).length;
+  const T = state.tareas, tSem = T.filter((t) => t.limite && AL.grupoSemana(t, h) === 0).length, tVen = T.filter((t) => AL.vencida(t, h)).length;
+  const sinEnviar = AL.filasPlanes(state, r.H.y, r.H.m).filter((x) => (x.r.env[r.H.m] || 'N') === 'N').length;
+  const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+  let html = `<div class="res-top"><div class="res-fecha">${esc(fecha.charAt(0).toUpperCase() + fecha.slice(1))}</div><button class="btn primary res-inf" data-act="informes">📄 Informes</button></div>`;
+  // Lo que toca
+  html += `<h3 class="rsec">Lo que toca</h3><div class="rtiles">
+    ${tile('org', 'Tareas esta semana', tSem, tVen ? `<b class="neg">${plural(tVen, 'vencida', 'vencidas')}</b>` : 'ninguna vencida', tVen ? 'warn' : '')}
+    ${tile('visitas:toca', 'Fincas que toca visitar', toca + '<small> / ' + fe.length + '</small>', fe.length ? Math.round((fe.length - toca) / fe.length * 100) + ' % al día' : '', toca ? 'warn' : '')}
+    ${tile('visitas:seg', 'Seguimientos', segs.length, segV ? `<b class="neg">${plural(segV, 'vencido', 'vencidos')}</b>` : 'ninguno vencido', segV ? 'warn' : '')}
+    ${tile('clientes:planes', 'Planes sin enviar · ' + AL.MC[r.H.m], sinEnviar, sinEnviar ? plural(sinEnviar, 'cliente', 'clientes') + ' en «No enviado»' : 'todo enviado o no aplica', sinEnviar ? 'warn' : '')}
+  </div>`;
+  const prox = AL.ordenarTareas(T.filter((t) => t.limite && AL.grupoSemana(t, h) <= 0), h);
+  html += prox.length ? `<div class="list rlist">${prox.slice(0, 6).map((t) => filaTarea(t, h)).join('')}</div>${prox.length > 6 ? `<button class="rmas" data-ir="org">Ver las ${prox.length} en Organización ›</button>` : ''}` : '<p class="small" style="margin:8px 4px 0">Sin tareas para esta semana.</p>';
+  // Dinero y planes
+  const mesAct = r.ev.meses[r.H.m], nCuota = r.ev.meses[r.H.m].clientes;
+  const tP = r.D.reduce((a, d) => a + d.tPunt, 0);
+  html += `<h3 class="rsec">Dinero y planes</h3><div class="rtiles">
+    ${tile('inf:deudas', 'Pendiente de cobro', eur0(r.deuda), r.D.length ? plural(r.D.length, 'cliente', 'clientes') + (tP ? ' · ' + eur0(tP) + ' de puntuales' : '') : 'todo cobrado 🎉', r.deuda ? 'warn' : '')}
+    ${tile('clientes:cobros', 'Cobrado ' + r.H.y, eur0(r.cobrado), 'de ' + eur0(r.hastaHoy) + ' hasta ' + mesNombre(r.H.m), '', barra(r.hastaHoy ? r.cobrado / r.hastaHoy : 0))}
+    ${tile('clientes:planes', 'Planes enviados · ' + AL.MC[r.H.m], r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.base ? r.pl.enviados + ' de ' + r.pl.base + ' planes' : 'sin planes este mes', r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '', barra(r.pl.pct || 0))}
+    ${tile('clientes:cobros', 'Asesoría de ' + mesNombre(r.H.m), eur0(mesAct.total), plural(nCuota, 'cliente', 'clientes') + ' con cuota' + (mesAct.punt ? ' · puntuales ' + eur0(mesAct.punt) : ''))}
+  </div>`;
+  // Evolución
+  html += `<h3 class="rsec">Evolución ${r.H.y} frente a ${r.H.y - 1}</h3>`;
+  if (!r.ant.hay) html += `<p class="small" style="margin:-2px 4px 8px">No hay datos de ${r.H.y - 1} en Asesor: solo se ve ${r.H.y}.</p>`;
+  const G = [['ingresos', 'Ingresos de asesoría', '€ al mes · cuota del mes y puntuales'], ['planes', 'Planes de abonado', 'contratados cada mes'], ['clientes', 'Clientes de asesoramiento', 'con planes y cobros ese mes'], ['fincas', 'Fincas', 'que asesoras (foto de cada mes desde dic. 2026)']];
+  html += `<div class="gcards">${G.map(([k, t, s]) => `<div class="gcard" data-gk="${k}"><div class="gcab"><div><b>${esc(t)}</b><span>${esc(s)}</span></div><strong id="gv-${k}"></strong></div><div class="chart" data-g="${k}"></div><div class="gley" id="gl-${k}"></div><div class="gdet" id="gd-${k}">Toca un mes para ver el detalle</div></div>`).join('')}</div>`;
+  return html;
+}
+
+/* Gráficos SVG propios (sin librerías): se dibujan al ancho real de su caja y se rehacen al girar la tablet */
+function serieGraf(k) {
+  const H = HOYM(), cur = AL.evolucion(state, H.y), ant = AL.evolucion(state, H.y - 1);
+  if (k === 'ingresos') return { tipo: 'barras', cur: cur.meses, prev: ant.hay ? ant.meses.map((x) => x.total) : null, hasta: H.m, fmt: eur0 };
+  if (k === 'fincas') {
+    const F = AL.fotos(state), v = (y) => AL.MC.map((_, m) => { const f = F.find((x) => x.mes === AL.ym(y, m)); return f ? f.fincas : null; });
+    const c = v(H.y); if (c[H.m] == null) c[H.m] = fincasEst().length;
+    const p = v(H.y - 1);
+    return { tipo: 'linea', cur: c, prev: p.some((x) => x != null) ? p : null, hasta: H.m, fmt: (n) => nf(n, 0, 0) };
+  }
+  return { tipo: 'linea', cur: cur.meses.map((x) => (cur.hay ? x[k] : null)), prev: ant.hay ? ant.meses.map((x) => x[k]) : null, hasta: H.m, fmt: (n) => nf(n, 0, 0) };
+}
+/* Escala del eje: el paso más pequeño (1, 2, 2,5 o 5 × 10^n; en recuentos, sin decimales) con el que caben los datos en 5 rayas o menos */
+function escala(v, entero) {
+  const top = Math.max(entero ? 1 : 10, v * 1.05);
+  for (let e = 0; e < 12; e++) {
+    for (const b of [1, 2, 2.5, 5]) {
+      const step = b * Math.pow(10, e);
+      if (entero && step % 1) continue;
+      if (step * 5 >= top) return { step, max: step * Math.ceil(top / step) };
+    }
+  }
+  return { step: top / 4, max: top };
+}
+const kFmt = (n) => (n >= 10000 ? nf(n / 1000, 0, 0) + ' k' : n >= 1000 ? nf(n / 1000, 0, 1) + ' k' : nf(n, 0, 0));
+function svgGraf(sr, w) {
+  const h = Math.round(Math.max(150, Math.min(230, w * 0.42)));
+  const L = 38, R = 8, T = 10, B = 22, iw = w - L - R, ih = h - T - B, cw = iw / 12;
+  const curV = sr.tipo === 'barras' ? sr.cur.map((x) => x.total) : sr.cur;
+  const esc0 = escala(Math.max(0, ...curV.filter((x) => x != null), ...(sr.prev || []).filter((x) => x != null)), sr.tipo !== 'barras'), max = esc0.max;
+  const Y = (v) => T + ih - (v / max) * ih, X = (m) => L + cw * m + cw / 2;
+  let s = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="Gráfico mes a mes">`;
+  for (let i = 0; i <= Math.round(max / esc0.step); i++) {
+    const v = esc0.step * i, y = Y(v);
+    s += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" class="g-grid"/><text x="${L - 6}" y="${y + 3.5}" class="g-ax" text-anchor="end">${esc(kFmt(v))}</text>`;
+  }
+  AL.MC.forEach((n, m) => { s += `<text x="${X(m)}" y="${h - 6}" class="g-ax${m === sr.hasta ? ' g-hoy' : ''}" text-anchor="middle">${n.charAt(0)}</text>`; });
+  if (sr.tipo === 'barras') {
+    const bw = Math.min(26, cw * 0.62);
+    sr.cur.forEach((x, m) => {
+      const x0 = X(m) - bw / 2;
+      if (!x.total) return;
+      if (m > sr.hasta) { s += `<rect x="${x0}" y="${Y(x.total)}" width="${bw}" height="${T + ih - Y(x.total)}" rx="3" class="g-prev"/>`; return; }
+      const yc = Y(x.cobrado);
+      if (x.cobrado) s += `<rect x="${x0}" y="${yc}" width="${bw}" height="${T + ih - yc}" rx="3" class="g-cob"/>`;
+      if (x.total > x.cobrado) s += `<rect x="${x0}" y="${Y(x.total)}" width="${bw}" height="${yc - Y(x.total)}" rx="3" class="g-pend"/>`;
+    });
+  }
+  const linea = (vals, cls, r) => {
+    let d = '', puntos = '';
+    vals.forEach((v, m) => { if (v == null) return; d += (d ? ' L' : 'M') + X(m).toFixed(1) + ' ' + Y(v).toFixed(1); puntos += `<circle cx="${X(m).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${r}" class="${cls}-p"/>`; });
+    return d ? `<path d="${d}" class="${cls}"/>` + puntos : '';
+  };
+  if (sr.prev) s += linea(sr.prev, 'g-lant', 2.4);
+  if (sr.tipo === 'linea') s += linea(sr.cur.map((v, m) => (m <= sr.hasta ? v : null)), 'g-lcur', 3);
+  for (let m = 0; m < 12; m++) s += `<rect x="${L + cw * m}" y="${T}" width="${cw}" height="${ih + B}" class="g-hit" data-gm="${m}"/>`;
+  return s + '</svg>';
+}
+function detalleGraf(k, m) {
+  const sr = serieGraf(k), H = HOYM();
+  const p = sr.prev ? sr.prev[m] : null;
+  const ant = p == null ? '' : ` · ${H.y - 1}: ${sr.fmt(p)}`;
+  if (k === 'ingresos') {
+    const x = sr.cur[m];
+    if (m > sr.hasta) return `<b>${AL.MES[m]} ${H.y}</b>: previsto ${eur0(x.total)}${ant}`;
+    return `<b>${AL.MES[m]} ${H.y}</b>: ${eur0(x.total)} (cobrado ${eur0(x.cobrado)}${x.total > x.cobrado ? ', sin cobrar ' + eur0(x.total - x.cobrado) : ''}${x.punt ? ', puntuales ' + eur0(x.punt) : ''})${ant}`;
+  }
+  const v = m <= sr.hasta ? sr.cur[m] : null;
+  return `<b>${AL.MES[m]} ${H.y}</b>: ${v == null ? '—' : sr.fmt(v)}${ant}`;
+}
+function pintarGraficos() {
+  const H = HOYM();
+  $$('.chart[data-g]').forEach((el) => {
+    const k = el.dataset.g, sr = serieGraf(k);
+    const w = Math.max(240, Math.floor(el.clientWidth || 320));
+    el.innerHTML = svgGraf(sr, w);
+    const val = $('#gv-' + k), ley = $('#gl-' + k), det = $('#gd-' + k);
+    if (k === 'ingresos') {
+      if (val) val.textContent = eur0(sr.cur.reduce((a, x) => a + x.total, 0));
+      if (ley) ley.innerHTML = `<span><i class="l-cob"></i>Cobrado</span><span><i class="l-pend"></i>Sin cobrar</span>${sr.hasta < 11 ? '<span><i class="l-prev"></i>Previsto</span>' : ''}${sr.prev ? `<span><i class="l-ant"></i>${H.y - 1}</span>` : ''}`;
+    } else {
+      const v = sr.cur[sr.hasta];
+      if (val) val.textContent = v == null ? '—' : sr.fmt(v);
+      if (ley) ley.innerHTML = `<span><i class="l-cur"></i>${H.y}</span>${sr.prev ? `<span><i class="l-ant"></i>${H.y - 1}</span>` : ''}`;
+    }
+    $$('[data-gm]', el).forEach((r) => { r.onclick = () => { $$('.g-hit.sel', el).forEach((x) => x.classList.remove('sel')); r.classList.add('sel'); if (det) det.innerHTML = detalleGraf(k, Number(r.dataset.gm)); }; });
+  });
+}
+let grafTimer = null;
+window.addEventListener('resize', () => { clearTimeout(grafTimer); grafTimer = setTimeout(() => { if (ui.tab === 'resumen' && !escribiendo()) pintarGraficos(); }, 150); });
+/* Ir desde una tarjeta del Resumen a su sitio */
+function irA(dest) {
+  const [tab, sub] = String(dest).split(':');
+  if (tab === 'inf') return abrirInforme(sub);
+  if (tab === 'visitas') { ui.vSeg = sub || 'toca'; ui.qV = ''; }
+  if (tab === 'clientes') { ui.cSeg = sub || 'fichas'; ui.year = HOYM().y; ui.month = HOYM().m; if (sub === 'cobros') ui.cobFiltro = 'pend'; }
+  if (tab === 'org') { ui.oSem = 'todas'; ui.oCli = 'todos'; ui.oTipo = 'Todos'; ui.oPrio = 'Todas'; }
+  ui.tab = tab; renderAll(); window.scrollTo(0, 0);
+}
+/* Foto del mes (clientes, fincas y planes) para ver la evolución de las fincas: se guarda en los ajustes y viaja a los otros aparatos */
+function tomarFoto() {
+  if (!IX || AL.virgen(state)) return;
+  const k = AL.claveFoto(hoy()), v = AL.fotoMes(state, IX, hoy());
+  if (JSON.stringify(state.ajustes[k] || null) !== JSON.stringify(v)) commit((s) => { s.ajustes[k] = v; }, { render: false });
+}
+
+/* ---------- Filtro por cultivo y planificar visitas (2.0.0) ---------- */
+function chipsCultivo(fe, sel, attr) {
+  const cs = AL.cultivosDe(fe);
+  if (!cs.length) return '';
+  return `<div class="chips cult">${[['', 'Todos los cultivos', fe.length], ...cs.map((c) => [c.nombre, c.nombre, c.n])].map(([v, t, n]) => `<button class="chip sm" ${attr}="${esc(v)}" aria-pressed="${N(sel) === N(v)}">${esc(t)} <span class="cn">${n}</span></button>`).join('')}</div>`;
+}
+function vistaCultivo(cultivo, q) {
+  const fe = fincasEst().filter((x) => AL.tieneCultivo(x.f, cultivo) && (!q || coincide(fincaTexto(x), q)));
+  if (!fe.length) return '<div class="empty">Ninguna finca de ' + esc(cultivo.toLowerCase()) + ' coincide.</div>';
+  const grupos = new Map();
+  for (const x of fe) { if (!grupos.has(x.c.id)) grupos.set(x.c.id, { c: x.c, L: [] }); grupos.get(x.c.id).L.push(x); }
+  const peso = (x) => (x.e.dias == null ? 1e9 : x.e.dias);
+  const G = [...grupos.values()].sort((a, b) => Math.max(...b.L.map(peso)) - Math.max(...a.L.map(peso)) || a.c.nombre.localeCompare(b.c.nombre, 'es'));
+  const toca = fe.filter((x) => x.e.toca).length;
+  let html = `<div class="cult-res"><div><b>${plural(fe.length, 'finca', 'fincas')}</b> de ${esc(cultivo.toLowerCase())} en ${plural(G.length, 'cliente', 'clientes')}${toca ? ` · <span class="neg">${toca} ${toca === 1 ? 'toca' : 'tocan'} visitar</span>` : ''}</div><button class="btn primary sm" data-planc="${esc(cultivo)}">📅 Planificar visitas</button></div><div class="list ccards">`;
+  for (const g of G) {
+    html += `<div class="ccard"><button class="ccab" data-ficha="${esc(g.c.id)}"><b>${esc(g.c.nombre)}</b><span>${plural(g.L.length, 'finca', 'fincas')} ›</span></button>`;
+    for (const x of g.L.sort((a, b) => peso(b) - peso(a))) {
+      const u = AL.ultimaDeCultivo(state, x.f.id, cultivo);
+      const t = state.tareas.find((y) => y.tipo === 'Visita' && y.fin === x.f.id);
+      html += `<button class="cfin" data-visfin="${esc(x.f.id)}" data-cli="${esc(x.c.id)}"><div class="main"><div class="name">${esc(x.f.nombre)}</div><div class="sub">${u && u.plagas ? '🐛 ' + esc(u.plagas) : u ? 'Sin plagas anotadas en ' + esc(cultivo.toLowerCase()) : 'Sin visitas de ' + esc(cultivo.toLowerCase())}</div></div>
+        <div class="side"><div class="${x.e.toca ? 'neg' : ''}" style="font-weight:600">${esc(x.e.texto)}</div>${t ? `<div class="small">📅 ${esc(semanaTxt(t))}</div>` : ''}</div></button>`;
+    }
+    html += '</div>';
+  }
+  return html + '</div>';
+}
+/* Hoja para pasar a Organización las visitas a las fincas de un cultivo: todas marcadas menos las visitadas en los
+   últimos 7 días; las que ya tienen visita planificada no se repiten. */
+function abrirPlanificar(cultivo) {
+  const props = AL.propuestaPlanificar(state, fincasEst().filter((x) => AL.tieneCultivo(x.f, cultivo)), hoy(), 7)
+    .sort((a, b) => (b.e.dias == null ? 1e9 : b.e.dias) - (a.e.dias == null ? 1e9 : a.e.dias) || a.c.nombre.localeCompare(b.c.nombre, 'es'));
+  const sel = new Set(props.filter((x) => x.marcada).map((x) => x.f.id));
+  const f = { n: 0, prio: 'Alta', motivo: '' };
+  const draw = () => {
+    const body = $('.sheet-body', sheetRoot); if (!body) return;
+    const libres = props.filter((x) => !x.plan);
+    body.innerHTML = `<p class="small" style="margin-top:0">Fincas de ${esc(cultivo.toLowerCase())} de tus clientes de asesoramiento. Salen marcadas todas menos las visitadas en los últimos 7 días; las que ya tienen visita planificada no se repiten.</p>
+      <div class="fld"><span>Semana</span><div class="chips wrap" id="plS">${SEMANAS.map(([t, n]) => `<button type="button" class="chip" data-n="${n}" aria-pressed="${f.n === n}">${t}</button>`).join('')}</div></div>
+      <div class="fld"><span>Prioridad</span><div class="chips" id="plP">${AL.PRIORIDADES.map((p) => `<button type="button" class="chip prio-${p.toLowerCase()}" data-v="${p}" aria-pressed="${f.prio === p}">${p}</button>`).join('')}</div></div>
+      <label class="fld"><span>Motivo (opcional)</span><input type="text" id="plM" autocomplete="off" value="${esc(f.motivo)}" placeholder="Ej. alerta de mosca blanca"></label>
+      <div class="pl-cab"><b>${sel.size} de ${libres.length} marcadas</b><span><button class="chip xs" id="plT">Todas</button> <button class="chip xs" id="plN">Ninguna</button></span></div>
+      <div class="list compact">${props.map((x) => x.plan
+        ? `<div class="chk off"><span class="box-i">📅</span><div class="main"><div class="name">${esc(x.f.nombre)}</div><div class="sub">${esc(x.c.nombre)} · ya planificada ${esc(semanaTxt(x.plan))}</div></div></div>`
+        : `<label class="chk"><input type="checkbox" data-pf="${esc(x.f.id)}" ${sel.has(x.f.id) ? 'checked' : ''}><span class="box-i"></span><div class="main"><div class="name">${esc(x.f.nombre)}</div><div class="sub">${esc(x.c.nombre)} · ${x.e.ultima ? 'visitada ' + esc(x.e.texto) : 'sin visitas'}${x.reciente ? ' · reciente' : ''}</div></div></label>`).join('')}</div>
+      <div class="actions sticky-act"><button class="btn primary" id="plG" ${sel.size ? '' : 'disabled'}>Planificar ${plural(sel.size, 'visita', 'visitas')}</button></div>`;
+    $('#plS', body).onclick = (e) => { const b = e.target.closest('[data-n]'); if (b) { f.n = Number(b.dataset.n); redrawSheet(); } };
+    $('#plP', body).onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { f.prio = b.dataset.v; redrawSheet(); } };
+    $('#plM', body).oninput = (e) => { f.motivo = e.target.value; };
+    $('#plT', body).onclick = () => { libres.forEach((x) => sel.add(x.f.id)); redrawSheet(); };
+    $('#plN', body).onclick = () => { sel.clear(); redrawSheet(); };
+    $$('[data-pf]', body).forEach((i) => { i.onchange = () => { if (i.checked) sel.add(i.dataset.pf); else sel.delete(i.dataset.pf); redrawSheet(); }; });
+    $('#plG', body).onclick = () => {
+      const lim = AL.domingoEn(hoy(), f.n), mot = f.motivo.trim();
+      let n = 0;
+      const ok = commit((s) => {
+        for (const x of props) {
+          if (!sel.has(x.f.id) || s.tareas.some((t) => t.tipo === 'Visita' && t.fin === x.f.id)) continue;
+          s.tareas.push({ id: uid('ta'), tipo: 'Visita', cli: x.c.id, fin: x.f.id, finNom: x.f.nombre, texto: mot ? 'Visitar ' + x.f.nombre + ' · ' + mot : '', limite: lim, prioridad: f.prio, creada: hoy(), ts: Date.now() });
+          n++;
+        }
+      });
+      if (ok) { closeSheet(); toast(plural(n, 'visita planificada', 'visitas planificadas') + ' hasta el domingo ' + fechaCorta(lim)); }
+    };
+  };
+  openSheet('Planificar visitas · ' + cultivo, '', draw);
+  draw();
+}
+
+/* ---------- Informes en PDF y Excel (2.0.0) ---------- */
+function abrirInformes() {
+  const body = openSheet('Informes', `<p class="small" style="margin-top:0">Se crean en este aparato, también sin conexión. El PDF lleva la cabecera de ${esc(state.ajustes.marca || 'FG Agro')}; cada informe sale también en Excel.</p>
+    <div class="list compact">${INF.TIPOS.map((t) => `<button class="row" data-inf="${t.id}"><div class="main"><div class="name">${t.icono} ${esc(t.titulo)}</div><div class="sub">${esc(t.desc)}</div></div><div class="side">›</div></button>`).join('')}</div>
+    <p class="small">Datos del pie (nombre, teléfono, correo) y la nota del extracto: ⚙ Ajustes › Informes.</p>`);
+  $$('[data-inf]', body).forEach((b) => { b.onclick = () => reopen(() => abrirInforme(b.dataset.inf)); });
+}
+const PERIODOS = [['mes', 'Este mes'], ['mesAnt', 'Mes pasado'], ['3m', 'Últimos 3 meses'], ['anio', 'Este año'], ['anioAnt', 'Año pasado'], ['fechas', 'Otras fechas']];
+function rangoPeriodo(k, f) {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  const iso = (dt) => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+  if (k === 'mes') return { desde: iso(new Date(y, m, 1)), hasta: iso(new Date(y, m + 1, 0)) };
+  if (k === 'mesAnt') return { desde: iso(new Date(y, m - 1, 1)), hasta: iso(new Date(y, m, 0)) };
+  if (k === '3m') return { desde: iso(new Date(y, m - 2, 1)), hasta: iso(new Date(y, m + 1, 0)) };
+  if (k === 'anio') return { desde: y + '-01-01', hasta: y + '-12-31' };
+  if (k === 'anioAnt') return { desde: (y - 1) + '-01-01', hasta: (y - 1) + '-12-31' };
+  return { desde: f.desde || '', hasta: f.hasta || '' };
+}
+function cultivosTodos() {
+  return AL.uniq([...AL.cultivosDe(fincasEst()).map((c) => c.nombre), ...state.cultivos.filter((c) => N(c) !== 'otro')]).sort((a, b) => a.localeCompare(b, 'es'));
+}
+let finf = null;
+function ctxInforme() { return { st: state, ix: IX, hoy: hoy(), ajustes: state.ajustes }; }
+function opcionesInforme() {
+  const f = finf, o = { cli: f.cli || '', cultivo: f.cultivo || '', y: f.y };
+  if (f.tipo === 'visitas' || f.tipo === 'trat') Object.assign(o, rangoPeriodo(f.per, f));
+  return o;
+}
+function abrirInforme(tipo, pre = {}) {
+  const T = INF.TIPOS.find((t) => t.id === tipo); if (!T) return;
+  finf = { tipo, per: 'mes', desde: '', hasta: '', cli: pre.cli || '', cultivo: pre.cultivo || '', y: pre.y || HOYM().y, res: null };
+  if (tipo === 'anual' && !pre.y) finf.y = HOYM().y;
+  openSheet(T.icono + ' ' + T.titulo, '', dibujarInforme);
+  dibujarInforme();
+}
+function dibujarInforme() {
+  const body = $('.sheet-body', sheetRoot); if (!body || !finf) return;
+  const f = finf, h = hoy();
+  const clis = [...AL.delAsesor(state), ...AL.soloPuntuales(state)];
+  let html = '';
+  if (f.tipo === 'visitas' || f.tipo === 'trat') {
+    html += `<div class="fld"><span>Periodo</span><div class="chips wrap" id="ifP">${PERIODOS.map(([k, t]) => `<button type="button" class="chip sm" data-v="${k}" aria-pressed="${f.per === k}">${t}</button>`).join('')}</div></div>`;
+    if (f.per === 'fechas') html += `<div class="grid2"><label class="fld"><span>Desde</span><input type="date" id="ifD" value="${esc(f.desde)}"></label><label class="fld"><span>Hasta</span><input type="date" id="ifH" value="${esc(f.hasta)}"></label></div>`;
+    else { const r = rangoPeriodo(f.per, f); html += `<p class="hint">${esc(INF.periodoTxt(r))}</p>`; }
+    html += `<label class="fld"><span>Cliente</span><select id="ifC"><option value="">Todos los clientes</option>${clis.map((c) => opt(c.id, c.nombre, c.id === f.cli)).join('')}</select></label>`;
+  }
+  if (f.tipo === 'visitas' || f.tipo === 'trat' || f.tipo === 'clientes') {
+    html += `<label class="fld"><span>Cultivo</span><select id="ifU"><option value="">Todos los cultivos</option>${cultivosTodos().map((c) => opt(c, c, N(c) === N(f.cultivo))).join('')}</select></label>`;
+  }
+  if (f.tipo === 'extracto') {
+    const D = AL.deudas(state, h);
+    if (f.cli && !D.some((d) => d.cli === f.cli) && !AL.cliente(state, f.cli)) f.cli = '';
+    html += D.length || f.cli ? `<label class="fld"><span>Cliente</span><select id="ifC"><option value="">Elige un cliente…</option>${D.map((d) => opt(d.cli, nomCli(d.cli) + ' · ' + eur(d.total), d.cli === f.cli)).join('')}${f.cli && !D.some((d) => d.cli === f.cli) ? opt(f.cli, nomCli(f.cli) + ' · nada pendiente', true) : ''}</select></label>` : '<div class="empty">Nadie te debe nada ahora mismo 🎉</div>';
+  }
+  if (f.tipo === 'anual') {
+    const ys = AL.uniq([...aniosDisponibles(), ...state.visitas.map((v) => (v.fecha || '').slice(0, 4)), ...state.trat.map((t) => (t.fecha || '').slice(0, 4))].map(String).filter((y) => /^\d{4}$/.test(y))).map(Number).sort((a, b) => b - a);
+    html += `<div class="grid2"><label class="fld"><span>Cliente</span><select id="ifC"><option value="">Elige un cliente…</option>${clis.map((c) => opt(c.id, c.nombre, c.id === f.cli)).join('')}</select></label>
+      <label class="fld"><span>Año</span><select id="ifY">${ys.map((y) => opt(y, y, y === Number(f.y))).join('')}</select></label></div>`;
+  }
+  if (f.tipo === 'deudas') html += `<p class="small" style="margin-top:0">Cuotas vencidas sin cobrar de todos los años (el mes en curso cuenta, se cobra por adelantado) y trabajos puntuales sin cobrar, a ${fF(h)}.</p>`;
+  // Vista previa de las cifras
+  const falta = (f.tipo === 'extracto' || f.tipo === 'anual') && !f.cli;
+  let model = null, err = '';
+  if (!falta) { try { model = INF.construir(f.tipo, opcionesInforme(), ctxInforme()); } catch (e) { err = e.message || String(e); } }
+  if (model) html += `<div class="inf-prev">${model.resumen.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>${model.vacio ? `<p class="hint warn">${esc(model.vacioTxt || 'No hay nada que poner en el informe con estos filtros.')}</p>` : ''}`;
+  else if (err) html += `<p class="hint warn">${esc(err)}</p>`;
+  const listo = model && !model.vacio;
+  html += `<div class="actions two"><button class="btn primary" id="ifPdf" ${listo ? '' : 'disabled'}>Crear PDF</button><button class="btn" id="ifXls" ${listo ? '' : 'disabled'}>Excel</button></div>`;
+  if (f.res) {
+    const tactil = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+    html += `<div class="inf-ok"><div><b>${f.res.ext === 'pdf' ? '📄' : '📊'} ${esc(f.res.nombre)}</b><span>${f.res.ext === 'pdf' ? plural(f.res.paginas, 'página', 'páginas') + ' · ' : ''}${nf(f.res.blob.size / 1024, 0, 0)} KB</span></div>
+      <div class="actions two"><button class="btn primary" id="ifSh">Compartir</button><button class="btn" id="ifDl">${tactil ? 'Guardar' : 'Descargar'}</button></div>
+      ${f.res.ext === 'pdf' && !tactil ? '<div class="actions"><button class="btn" id="ifVer">Abrir en otra pestaña</button></div>' : ''}</div>`;
+  }
+  body.innerHTML = html;
+  const ch = () => { f.res = null; redrawSheet(); };
+  const P = $('#ifP', body); if (P) P.onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'fechas' && f.per !== 'fechas') { const r = rangoPeriodo(f.per, f); f.desde = r.desde; f.hasta = r.hasta; } f.per = b.dataset.v; ch(); };
+  const D = $('#ifD', body); if (D) D.onchange = () => { f.desde = D.value; ch(); };
+  const Hh = $('#ifH', body); if (Hh) Hh.onchange = () => { f.hasta = Hh.value; ch(); };
+  const C = $('#ifC', body); if (C) C.onchange = () => { f.cli = C.value; ch(); };
+  const U = $('#ifU', body); if (U) U.onchange = () => { f.cultivo = U.value; ch(); };
+  const Y = $('#ifY', body); if (Y) Y.onchange = () => { f.y = Number(Y.value); ch(); };
+  $('#ifPdf', body).onclick = () => crearInforme('pdf');
+  $('#ifXls', body).onclick = () => crearInforme('xlsx');
+  if (f.res) {
+    $('#ifSh', body).onclick = () => compartirArchivo(f.res.blob, f.res.nombre, f.res.titulo);
+    $('#ifDl', body).onclick = () => { descargar(f.res.nombre, f.res.blob); toast('Guardado en Descargas'); };
+    const V = $('#ifVer', body); if (V) V.onclick = () => { const u = URL.createObjectURL(f.res.blob); window.open(u, '_blank'); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  }
+}
+async function crearInforme(ext) {
+  const f = finf; if (!f) return;
+  const btn = $(ext === 'pdf' ? '#ifPdf' : '#ifXls', sheetRoot);
+  if (btn) { btn.disabled = true; btn.textContent = 'Creando…'; }
+  try {
+    const model = INF.construir(f.tipo, opcionesInforme(), ctxInforme());
+    const nombre = (INF.slug(model.nombre) || 'Informe') + '.' + ext;
+    if (ext === 'pdf') {
+      await cargarScript('vendor/jspdf.umd.min.js');
+      await cargarScript('vendor/jspdf.plugin.autotable.min.js');
+      const aj = state.ajustes || {};
+      const r = INF.pdf(model, { marca: aj.marca || 'FG Agro', titular: aj.infTitular || '', telefono: aj.infTelefono || '', email: aj.infEmail || '', hoy: hoy() });
+      f.res = { ext, blob: r.blob, paginas: r.paginas, nombre, titulo: model.titulo };
+    } else {
+      await cargarScript('vendor/xlsx.mini.min.js');
+      f.res = { ext, blob: INF.excel(model), nombre, titulo: model.titulo };
+    }
+  } catch (e) { console.error(e); toast('No se pudo crear el informe: ' + (e.message || e), true); f.res = null; }
+  if (finf === f) redrawSheet();
+}
+/* En móvil y tablet se comparte (WhatsApp, correo, Drive); si el navegador no deja, se descarga */
+async function compartirArchivo(blob, nombre, titulo) {
+  try {
+    const file = new File([blob], nombre, { type: blob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: titulo || nombre }); return; }
+    descargar(nombre, blob); toast('Este navegador no deja compartir: se ha descargado');
+  } catch (e) { if (!(e && e.name === 'AbortError')) { descargar(nombre, blob); toast('No se pudo compartir: se ha descargado', true); } }
+}
+
 /* ---------- Arranque ---------- */
 async function init() {
   try {
@@ -2189,6 +2569,7 @@ async function init() {
     else abrirAnadirAnio();
   };
   renderAll();
+  tomarFoto();
   await contarFotos();
   // 1.5.1: primero se miran los informes de Planes de abonado y luego se junta con la hoja, para que las marcas
   // de «Enviado» suban a la hoja «Asesor» (y lleguen a la Vista única) en el mismo envío

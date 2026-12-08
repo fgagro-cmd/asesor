@@ -284,6 +284,86 @@
     return n;
   }
 
+  /* ---------- Resumen, cultivos y deudas (2.0.0) ---------- */
+  const mesHoyDe = (hoy) => String(hoy).slice(0, 7);
+  /* Evolución mes a mes de un año: cuota de cada mes (lo que corresponde a ese mes, cobrado o no) y trabajos puntuales
+     del mes, planes contratados y clientes de asesoramiento ese mes. Sin tabla del año → null. */
+  function evolucion(st, y) {
+    const t = (st.años || {})[y];
+    const out = [];
+    for (let m = 0; m < 12; m++) {
+      let cuota = 0, cuotaCob = 0, clientes = 0;
+      if (t) for (const x of filas(st, y)) {
+        if (!enRango(x.c, y, m)) continue;
+        clientes++;
+        const imp = Number(x.r.imp[m]) || 0;
+        cuota += imp; if (x.r.cob[m]) cuotaCob += imp;
+      }
+      let punt = 0, puntCob = 0;
+      const k = ym(y, m);
+      for (const p of st.puntuales || []) if (String(p.fecha || '').slice(0, 7) === k) { const imp = Number(p.importe) || 0; punt += imp; if (p.cobrado) puntCob += imp; }
+      out.push({ m, cuota, cuotaCob, punt, puntCob, total: cuota + punt, cobrado: cuotaCob + puntCob, planes: t ? statsPlanes(st, y, m).planes : 0, clientes });
+    }
+    return { y, hay: !!t || out.some((x) => x.punt), meses: out };
+  }
+  /* Deudas de asesoría a una fecha: cuotas vencidas sin cobrar (todos los años; se cobra por adelantado, así que el mes
+     en curso ya cuenta, igual que en Finanzas) y trabajos puntuales sin cobrar desde el mes del trabajo. */
+  function deudas(st, hoy) {
+    const mh = mesHoyDe(hoy), por = new Map();
+    const de = (id) => { if (!por.has(id)) por.set(id, { cli: id, cuotas: [], puntuales: [], tCuotas: 0, tPunt: 0, total: 0 }); return por.get(id); };
+    for (const y of Object.keys(st.años || {}).map(Number).sort((a, b) => a - b)) {
+      for (const x of filas(st, y)) {
+        for (let m = 0; m < 12; m++) {
+          if (ym(y, m) > mh) break;
+          const imp = Number(x.r.imp[m]) || 0;
+          if (x.r.cob[m] || !imp || !enRango(x.c, y, m)) continue;
+          const d = de(x.c.id); d.cuotas.push({ y, m, imp }); d.tCuotas += imp;
+        }
+      }
+    }
+    for (const p of st.puntuales || []) {
+      const imp = Number(p.importe) || 0;
+      if (p.cobrado || !imp || !p.cli || String(p.fecha || '').slice(0, 7) > mh) continue;
+      const d = de(p.cli); d.puntuales.push(p); d.tPunt += imp;
+    }
+    const L = [...por.values()].filter((d) => cliente(st, d.cli));
+    L.forEach((d) => { d.total = d.tCuotas + d.tPunt; d.puntuales.sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')); });
+    return L.sort((a, b) => b.total - a.total || cliente(st, a.cli).nombre.localeCompare(cliente(st, b.cli).nombre, 'es'));
+  }
+  const tieneCultivo = (f, cultivo) => !cultivo || (f.cultivos || []).some((c) => norm(c) === norm(cultivo));
+  /* Cultivos de una lista de fincas ({ f }) con cuántas fincas tiene cada uno: los más frecuentes primero */
+  function cultivosDe(fe) {
+    const cuenta = new Map();
+    for (const x of fe) for (const c of uniq(x.f.cultivos || [])) { const k = norm(c); const o = cuenta.get(k) || { nombre: c, n: 0 }; o.n++; cuenta.set(k, o); }
+    return [...cuenta.values()].sort((a, b) => b.n - a.n || a.nombre.localeCompare(b.nombre, 'es'));
+  }
+  /* Última visita a la finca que anotó ese cultivo (o la última visita si no se da cultivo), con sus plagas */
+  function ultimaDeCultivo(st, finId, cultivo) {
+    for (const v of recientes(st.visitas.filter((x) => x.fin === finId))) {
+      const cv = (v.cultivos || []).filter((c) => !cultivo || norm(c.c) === norm(cultivo));
+      if (!cv.length) continue;
+      const plagas = cv.map((c) => textoPlagas(c.plagas)).filter(Boolean).join(' · ');
+      return { v, fecha: v.fecha, plagas, fen: cv.map((c) => c.fen).filter(Boolean).join(' · ') };
+    }
+    return null;
+  }
+  /* Visitas que se proponen al planificar las fincas de un cultivo: todas menos las visitadas en los últimos «dias» días
+     y las que ya tienen una visita planificada en Organización. */
+  function propuestaPlanificar(st, fe, hoy, dias = 7) {
+    return fe.map((x) => {
+      const plan = (st.tareas || []).find((t) => t.tipo === 'Visita' && t.fin === x.f.id) || null;
+      const reciente = x.e.dias != null && x.e.dias < dias;
+      return { ...x, plan, reciente, marcada: !plan && !reciente };
+    });
+  }
+  /* Foto del mes (para la evolución de fincas desde 2.0.0): clientes de asesoramiento activos, fincas a visitar y planes */
+  const claveFoto = (hoy) => 'foto-' + mesHoyDe(hoy);
+  function fotoMes(st, ix, hoy) {
+    const { y, m } = mesDe(mesHoyDe(hoy));
+    return { clientes: delAsesor(st).filter((c) => activo(c, hoy)).length, fincas: fincasEstado(st, ix, hoy).length, planes: statsPlanes(st, y, m).planes };
+  }
+  const fotos = (st) => Object.keys(st.ajustes || {}).filter((k) => /^foto-\d{4}-\d{2}$/.test(k)).sort().map((k) => ({ mes: k.slice(5), ...st.ajustes[k] }));
+
   /* ---------- enlace con los maestros ---------- */
   function buscarFincaCli(st, ix, cliId, nombre) {
     const k = norm(nombre); if (!k) return null;
@@ -757,6 +837,7 @@
     importarVisitas, importarGenerador, importarClientes, detectarCopia, tablas,
     aplanar, reconstruir, prepararSellos, virgen, sellar, fusionar, huella,
     TIPOS_TAREA, PRIORIDADES, PRIO_ORDEN, domingoDe, domingoEn, vencida, grupoSemana, ordenarTareas, mesDe, terminarTarea, cerrarSolas, tareasCalendario,
+    evolucion, deudas, tieneCultivo, cultivosDe, ultimaDeCultivo, propuestaPlanificar, claveFoto, fotoMes, fotos,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.AL = api;
 })(typeof window !== 'undefined' ? window : globalThis);

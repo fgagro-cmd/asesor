@@ -1,11 +1,11 @@
 // Service worker: la app funciona sin conexión (caché primero, se actualiza en segundo plano).
 // Al cambiar cualquier fichero de la app, sube VERSION para que los móviles recojan la nueva versión.
-const VERSION = 'v1.6.1';
+const VERSION = 'v2.0.0';
 const CACHE = 'asesor-' + VERSION;
 const ASSETS = [
-  './', 'index.html', 'style.css', 'app.js', 'logic.js', 'tiempo.js', 'maestros.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'app.js', 'logic.js', 'tiempo.js', 'informes.js', 'maestros.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'vendor/html2canvas.min.js', 'vendor/xlsx.mini.min.js',
+  'vendor/html2canvas.min.js', 'vendor/xlsx.mini.min.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js',
   'vendor/fonts/fraunces-latin-400-normal.woff2', 'vendor/fonts/fraunces-latin-600-normal.woff2',
   'vendor/fonts/inter-latin-400-normal.woff2', 'vendor/fonts/inter-latin-600-normal.woff2', 'vendor/fonts/inter-latin-700-normal.woff2',
   'vendor/fonts/ibm-plex-mono-latin-500-normal.woff2', 'vendor/fonts/ibm-plex-mono-latin-600-normal.woff2'
