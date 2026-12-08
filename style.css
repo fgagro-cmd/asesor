@@ -634,4 +634,5 @@ h3.rsec { margin: 16px 4px 8px; font-size: 15px; }
   .chip.xs { min-height: 36px; }
   .chip.sm { min-height: 40px; }
   .sec button, .rmas { min-height: 44px; }
+  .pill.plan { min-height: 36px; display: inline-flex; align-items: center; padding: 6px 12px; }
 }
