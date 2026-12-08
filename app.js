@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.4';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -728,7 +728,7 @@ function wireView() {
   $$('[data-oprio]', v).forEach((b) => { b.onclick = () => { ui.oPrio = b.dataset.oprio; renderAll(); }; });
   $$('[data-osem]', v).forEach((b) => { b.onclick = () => { ui.oSem = b.dataset.osem; renderAll(); }; });
   $$('[data-trat]', v).forEach((b) => { b.onclick = () => abrirTrat(b.dataset.trat); });
-  $$('[data-ficha]', v).forEach((b) => { b.onclick = () => abrirFicha(b.dataset.ficha); });
+  $$('[data-ficha]', v).forEach((b) => { b.onclick = () => abrirFicha(b.dataset.ficha, true, ui.tab === 'clientes' && (ui.cSeg === 'planes' || ui.cSeg === 'cobros') ? ui.year : null); });
   $$('[data-cseg]', v).forEach((b) => { b.onclick = () => { ui.cSeg = b.dataset.cseg; renderAll(); }; });
   $$('[data-cobf]', v).forEach((b) => { b.onclick = () => { ui.cobFiltro = b.dataset.cobf; renderAll(); }; });
   $$('[data-punf]', v).forEach((b) => { b.onclick = () => { ui.punFiltro = b.dataset.punf; renderAll(); }; });
@@ -920,8 +920,11 @@ function terminarDesdeForm() {
 
 /* ---------- Ficha de cliente ---------- */
 let fichaVerTodo = { vis: false, trat: false };
-function abrirFicha(id, nuevo = true) {
-  if (nuevo) fichaVerTodo = { vis: false, trat: false };
+/* Año de «Planes y cobros» en la ficha (2.0.4): el actual salvo que se abra desde la lista de otro año o se elija en la ficha */
+let fichaY = null;
+const anioFicha = () => (fichaY && aniosDisponibles().includes(fichaY) ? fichaY : HOYM().y);
+function abrirFicha(id, nuevo = true, y = null) {
+  if (nuevo) { fichaVerTodo = { vis: false, trat: false }; fichaY = y; }
   const c = AL.cliente(state, id); if (!c) return;
   const draw = () => {
     const cl = AL.cliente(state, id); if (!cl) { closeSheet(); return; }
@@ -940,7 +943,7 @@ function fichaHTML(c) {
   const vis = AL.recientes(state.visitas.filter((v) => v.cli === c.id));
   const tr = AL.recientes(state.trat.filter((t) => t.cli === c.id));
   const segs = AL.seguimientos(state, c.id);
-  const y = HOYM().y, m = HOYM().m, r = (state.años[y] || {})[c.id];
+  const y = anioFicha(), m = y === HOYM().y ? HOYM().m : -1, r = (state.años[y] || {})[c.id];
   let html = `<div class="fhead"><div class="kpis">${kpi('Última visita', vis[0] ? fF(vis[0].fecha) + '<small> · ' + esc(vis[0].finNom || '') + '</small>' : 'Ninguna')}${c.ases ? kpi('Fincas que tocan', toca + '<small> de ' + ests.filter((x) => !x.p).length + '</small>', toca ? 'warn' : '') : kpi('Trabajos puntuales', pun.length)}</div></div>
     <div class="actions two"><button class="btn primary" data-f="visita">Nueva visita</button><button class="btn" data-f="trat">Nuevo tratamiento</button></div>`;
   html += `<div class="sec"><h3>Fincas (${fs.length})</h3><button data-f="finca">+ Finca</button></div>`;
@@ -965,7 +968,8 @@ function fichaHTML(c) {
       ${c.mid ? '' : '<div class="actions"><button class="btn" data-f="enlazar">Enlazar con el maestro</button></div>'}`;
     return html;
   }
-  html += `<div class="sec"><h3>Planes y cobros ${y}</h3>${r ? '<button data-f="plancob">Editar</button>' : ''}</div>`;
+  const ysF = aniosDisponibles();
+  html += `<div class="sec"><h3 class="sec-anio">Planes y cobros ${ysF.length > 1 ? `<select id="fY" aria-label="Año de planes y cobros">${ysF.map((a) => opt(a, a, a === y)).join('')}</select>` : y}</h3>${r ? '<button data-f="plancob">Editar</button>' : ''}</div>`;
   if (r) {
     let cob = 0, pend = 0;
     for (let i = 0; i < 12; i++) { const imp = Number(r.imp[i]) || 0; if (r.cob[i]) cob += imp; else if (AL.enRango(c, y, i)) pend += imp; }
@@ -989,7 +993,8 @@ function wireFicha(body, c) {
   on('finca', () => abrirFincaNueva(c.id));
   on('vistodas', () => { fichaVerTodo.vis = !fichaVerTodo.vis; redrawSheet(); });
   on('trattodos', () => { fichaVerTodo.trat = !fichaVerTodo.trat; redrawSheet(); });
-  on('plancob', () => abrirPlanCobro(c.id, HOYM().y));
+  on('plancob', () => abrirPlanCobro(c.id, anioFicha()));
+  const fY = $('#fY', body); if (fY) fY.onchange = () => { fichaY = Number(fY.value); redrawSheet(); };
   on('enlazar', () => abrirEnlazarCliente(c.id));
   on('ases', () => { commit((s) => { const x = AL.cliente(s, c.id); x.ases = !x.ases; if (x.ases) x.punt = false; }); redrawSheet(); toast(AL.cliente(state, c.id).ases ? 'Se muestra en Asesor' : 'Oculto de las listas de Asesor (sus datos se conservan)'); });
   on('puntual', () => abrirPuntualForm(null, { cli: c.id }));
@@ -1044,14 +1049,18 @@ function abrirPlanCobro(cliId, y) {
       <div class="actions"><button class="btn primary" id="pcG">Añadir a ${y}</button></div>`);
     $('#pcG', body).onclick = () => {
       const planes = Math.max(0, Math.round(parseNum($('#pcP', body).value) || 0)), precio = Math.max(0, parseNum($('#pcR', body).value) || 0);
-      if (commit((s) => { if (!s.años[y]) s.años[y] = {}; s.años[y][cliId] = AL.nuevaFila(planes, precio); const x = AL.cliente(s, cliId); if (!x.alta) x.alta = $('#pcA', body).value || null; })) reopen(() => abrirFicha(cliId));
+      let mas = [];
+      if (commit((s) => { const x = AL.cliente(s, cliId); if (!x.alta) x.alta = $('#pcA', body).value || null; mas = AL.altaEnAnio(s, y, cliId, planes, precio); })) {
+        if (mas.length) toast('Añadido a ' + y + ' y también a ' + mas.join(', '));
+        reopen(() => abrirFicha(cliId, true, y));
+      }
     };
     return;
   }
   const body = openSheet('Planes y cobros ' + y + ' · ' + c.nombre, `
     <div class="grid2"><label class="fld"><span>Planes de abonado</span><input id="pcP" type="text" inputmode="numeric" value="${r.planes}"></label>
     <label class="fld"><span>Precio/mes (€)</span><input id="pcR" type="text" inputmode="decimal" value="${esc(nf(r.precio, 0, 2))}"></label></div>
-    <p class="hint">Al cambiar el precio solo cambian los meses desde ${AL.MES[Math.min(H.m, 11)].toLowerCase()} que no estén cobrados ni editados a mano.</p>
+    <p class="hint">${y > H.y ? 'Al cambiar el precio cambian todos los meses de ' + y : 'Al cambiar el precio solo cambian los meses desde ' + AL.MES[Math.min(H.m, 11)].toLowerCase()} que no estén cobrados ni editados a mano.</p>
     <div class="ygrid" style="grid-template-columns:40px 96px 1fr 52px">${AL.MC.map((n, i) => `<span>${n}</span><button class="estado ${r.env[i]}" data-pe="${i}" style="height:34px;padding:0 8px;font-size:12.5px">${AL.ESTADO_TXT[r.env[i]]}</button><input class="amt ${r.man[i] ? 'man' : ''}" type="text" inputmode="decimal" data-pi="${i}" value="${esc(nf(Number(r.imp[i]) || 0, 0, 2))}"><label class="sw"><input type="checkbox" data-pc="${i}" ${r.cob[i] ? 'checked' : ''}><i></i></label>`).join('')}</div>
     <div class="actions"><button class="btn primary" id="pcG">Guardar</button><button class="btn danger" id="pcB">Quitar de ${y}</button></div>`);
   const env = r.env.slice();
@@ -1067,9 +1076,9 @@ function abrirPlanCobro(cliId, y) {
       const precio = Math.max(0, parseNum($('#pcR', body).value) || 0);
       if (precio !== x.precio) AL.cambiarPrecio(s, cliId, y, precio, H);
     });
-    toast('Guardado'); reopen(() => abrirFicha(cliId));
+    toast('Guardado'); reopen(() => abrirFicha(cliId, true, y));
   };
-  armDelete($('#pcB', body), () => { commit((s) => { delete s.años[y][cliId]; }); toast('Quitado de ' + y); reopen(() => abrirFicha(cliId)); });
+  armDelete($('#pcB', body), () => { commit((s) => { delete s.años[y][cliId]; }); toast('Quitado de ' + y); reopen(() => abrirFicha(cliId, true, y)); });
 }
 
 /* Enlazar un cliente con una ficha del maestro o pedir su alta */

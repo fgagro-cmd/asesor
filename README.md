@@ -143,3 +143,8 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - **Informes** (botón en Resumen y, para un cliente, en su ficha): PDF con la cabecera de la marca y los datos del pie de ⚙ Ajustes › Informes, y el mismo contenido en Excel. Se crean en el aparato, sin conexión, y se comparten (WhatsApp, correo, Drive) o se guardan.
 - **Tablet**: vertical y horizontal. En horizontal con poca altura las pestañas de la columna se hacen más bajas para que quepan las seis.
 - Sin cambio en el script de la hoja «Asesor» ni en los datos guardados.
+
+## Año nuevo en planes y cobros (2.0.4)
+- **Crear el año**: Clientes › Planes (o Cobros) › selector de año › «+ Año nuevo…». Pasan los clientes que siguen de alta, con sus planes y precio.
+- **Ficha del cliente**: «Planes y cobros» tiene selector de año cuando hay más de uno; «Editar» cambia los planes y el precio de ese año (en un año futuro, el precio nuevo va a todos sus meses). Al abrir la ficha desde la lista de Planes o Cobros de un año, se abre en ese año.
+- **Altas**: un cliente que se añade a un año pasa también a los años siguientes que ya tengan tabla (con los mismos planes y precio), salvo que tenga la baja antes. Los cambios de precio no pasan de un año a otro.

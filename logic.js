@@ -65,6 +65,19 @@
     for (let i = 0; i < 12; i++) { f.imp.push(precio); f.cob.push(false); f.man.push(false); f.env.push('N'); }
     return f;
   }
+  /* Alta de un cliente en un año (2.0.4): pasa también a los años siguientes que ya tengan tabla, si en ellos no está
+     y no se ha dado de baja antes. Devuelve esos años. */
+  function altaEnAnio(st, y, id, planes, precio) {
+    if (!st.años[y]) st.años[y] = {};
+    st.años[y][id] = nuevaFila(planes, precio);
+    const c = (st.clientes || []).find((x) => x.id === id) || {};
+    const mas = [];
+    Object.keys(st.años).map(Number).filter((a) => a > y).sort((a, b) => a - b).forEach((a) => {
+      if (st.años[a][id] || (c.baja && c.baja < ym(a, 0))) return;
+      st.años[a][id] = nuevaFila(planes, precio); mas.push(a);
+    });
+    return mas;
+  }
   function crearAnio(st, y) {
     if (st.años[y]) return false;
     const prev = Object.keys(st.años).map(Number).filter((a) => a < y).sort((a, b) => a - b).pop();
@@ -829,7 +842,7 @@
 
   const api = {
     hoyISO, diffDias, sumarDias, fmtFecha, fechaDesdeES,
-    MES, MC, ESTADOS, ESTADO_TXT, ym, enRango, filas, filasPlanes, statsPlanes, transcurridos, statsCobros, cambiarPrecio, nuevaFila, crearAnio,
+    MES, MC, ESTADOS, ESTADO_TXT, ym, enRango, filas, filasPlanes, statsPlanes, transcurridos, statsCobros, cambiarPrecio, nuevaFila, altaEnAnio, crearAnio,
     DIAS_DEFECTO, frecuencia, FORM_TYPES, UNIDADES, formInfo, unidad, ordenMezcla, dosisTxt, NIVELES, parsePlagas, textoPlagas,
     vacio, migrar, valido, uniq, limpiar, altaPlaga, altaFen, ordenPlagas,
     cliente, delAsesor, esAsesoria, soloPuntuales, fincaPuntual, TIPOS_PUNTUAL, ICONO_PUNTUAL, conceptoPuntual, statsPuntuales, fincasDe, finca, ultimaVisita, estadoFinca, activo, fincasEstado, seguimientos, recientes,
