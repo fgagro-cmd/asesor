@@ -636,3 +636,10 @@ h3.rsec { margin: 16px 4px 8px; font-size: 15px; }
   .sec button, .rmas { min-height: 44px; }
   .pill.plan { min-height: 36px; display: inline-flex; align-items: center; padding: 6px 12px; }
 }
+/* 2.0.2: año en Resumen y aviso de año nuevo sin tabla */
+.res-top { flex-wrap: wrap; }
+.res-anio { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--muted); font-weight: 600; }
+.res-anio select { width: auto; height: 44px; padding: 0 30px 0 12px; font-weight: 600; }
+.aviso-anio { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--warn-soft); border-radius: 14px; padding: 12px 12px 12px 14px; margin: 8px 0 4px; }
+.aviso-anio b { display: block; }
+.aviso-anio span { display: block; font-size: 13px; color: var(--muted); }

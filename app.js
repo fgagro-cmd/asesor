@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -736,6 +736,11 @@ function wireView() {
   $$('[data-mes]', v).forEach((b) => { b.onclick = () => { ui.month = +b.dataset.mes; renderAll(); }; });
   $$('[data-act="ajustes"]', v).forEach((b) => { b.onclick = abrirAjustes; });
   $$('[data-act="informes"]', v).forEach((b) => { b.onclick = abrirInformes; });
+  const rY = $('#resY', v); if (rY) rY.onchange = () => { const y = Number(rY.value); ui.resY = y === HOYM().y ? null : y; renderAll(); };
+  $$('[data-act="crearanio"]', v).forEach((b) => { b.onclick = () => {
+    const y = resumenY().Y;
+    if (!state.años[y] && confirm('¿Crear la tabla de ' + y + '? Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.')) { commit((c) => { AL.crearAnio(c, y); }); toast('Tabla de ' + y + ' creada'); }
+  }; });
   $$('[data-ir]', v).forEach((b) => { b.onclick = () => irA(b.dataset.ir); });
   $$('[data-cultc]', v).forEach((b) => { b.onclick = () => { ui.cultC = b.dataset.cultc; renderAll(); }; });
   $$('[data-cultv]', v).forEach((b) => { b.onclick = () => { ui.cultV = b.dataset.cultv; renderAll(); }; });
@@ -2190,19 +2195,30 @@ function viewTiempo() {
    Pestaña inicial: lo que toca (tareas, fincas, seguimientos, planes), dinero y planes, y la evolución mes a mes
    de este año frente al anterior. Los ingresos son la cuota de cada mes (cobrada o no) más los trabajos puntuales del mes. */
 const mesNombre = (m) => AL.MES[m].toLowerCase();
+/* Año que se mira en Resumen (2.0.2): por defecto el actual; los años con tabla de planes y cobros se pueden elegir.
+   M = último mes «real» de ese año: el actual en el año en curso, diciembre en años pasados, ninguno (-1) en años futuros. */
+function resumenY() {
+  const H = HOYM(), Y = ui.resY && aniosDisponibles().includes(ui.resY) ? ui.resY : H.y;
+  return { Y, M: Y === H.y ? H.m : Y < H.y ? 11 : -1, actual: Y === H.y };
+}
+function planesAnio(y) {
+  let enviados = 0, base = 0, planes = 0;
+  for (let m = 0; m < 12; m++) { const p = AL.statsPlanes(state, y, m); enviados += p.enviados; base += p.base; planes = Math.max(planes, p.planes); }
+  return { enviados, base, planes, pct: base ? enviados / base : null };
+}
 function datosResumen() {
-  const H = HOYM(), h = hoy();
-  const ev = AL.evolucion(state, H.y), ant = AL.evolucion(state, H.y - 1);
+  const H = HOYM(), h = hoy(), { Y, M, actual } = resumenY();
+  const ev = AL.evolucion(state, Y), ant = AL.evolucion(state, Y - 1);
   const D = AL.deudas(state, h);
   const deuda = D.reduce((a, d) => a + d.total, 0);
   const anio = ev.meses.reduce((a, x) => a + x.total, 0);
   const cobrado = ev.meses.reduce((a, x) => a + x.cobrado, 0);
-  const hastaHoy = ev.meses.filter((x) => x.m <= H.m).reduce((a, x) => a + x.total, 0);
-  return { H, h, ev, ant, D, deuda, anio, cobrado, hastaHoy, pl: AL.statsPlanes(state, H.y, H.m) };
+  const hastaHoy = ev.meses.filter((x) => x.m <= M).reduce((a, x) => a + x.total, 0);
+  return { H, h, Y, M, actual, ev, ant, D, deuda, anio, cobrado, hastaHoy, pl: actual ? AL.statsPlanes(state, Y, H.m) : M < 0 ? { enviados: 0, base: 0, planes: 0, pct: null, futuro: true } : planesAnio(Y), plTxt: actual ? AL.MC[H.m] : String(Y) };
 }
 function headResumen() {
   const r = datosResumen();
-  return `<div class="kpis">${kpi('Asesoría ' + r.H.y, eur0(r.anio))}${kpi('Cobrado ' + r.H.y, eur0(r.cobrado))}${kpi('Pendiente de cobro', eur0(r.deuda), r.deuda ? 'warn' : '')}${kpi('Planes ' + AL.MC[r.H.m], r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '')}</div>`;
+  return `<div class="kpis">${kpi('Asesoría ' + r.Y, eur0(r.anio))}${kpi('Cobrado ' + r.Y, eur0(r.cobrado))}${kpi('Pendiente de cobro', eur0(r.deuda), r.deuda ? 'warn' : '')}${kpi('Planes ' + r.plTxt, r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '')}</div>`;
 }
 const tile = (ir, titulo, valor, sub = '', cls = '', extra = '') => `<button class="rtile ${cls}" data-ir="${esc(ir)}"><span class="rt-t">${esc(titulo)}</span><strong>${valor}</strong>${sub ? `<span class="rt-s">${sub}</span>` : ''}${extra}</button>`;
 const barra = (p) => `<span class="rt-bar"><i style="width:${Math.max(0, Math.min(100, Math.round(p * 100)))}%"></i></span>`;
@@ -2214,7 +2230,9 @@ function viewResumen() {
   const T = state.tareas, tSem = T.filter((t) => t.limite && AL.grupoSemana(t, h) === 0).length, tVen = T.filter((t) => AL.vencida(t, h)).length;
   const sinEnviar = AL.filasPlanes(state, r.H.y, r.H.m).filter((x) => (x.r.env[r.H.m] || 'N') === 'N').length;
   const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
-  let html = `<div class="res-top"><div class="res-fecha">${esc(fecha.charAt(0).toUpperCase() + fecha.slice(1))}</div><button class="btn primary res-inf" data-act="informes">📄 Informes</button></div>`;
+  let html = `<div class="res-top"><div class="res-fecha">${esc(fecha.charAt(0).toUpperCase() + fecha.slice(1))}</div><label class="res-anio"><span>Año</span><select id="resY">${aniosDisponibles().slice().reverse().map((y) => opt(y, y, y === r.Y)).join('')}</select></label><button class="btn primary res-inf" data-act="informes">📄 Informes</button></div>`;
+  // Año nuevo sin tabla de planes y cobros: se avisa (no se crea sola)
+  if (r.actual && !state.años[r.Y]) html += `<div class="aviso-anio"><div><b>Aún no hay tabla de planes y cobros de ${r.Y}</b><span>Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.</span></div><button class="btn primary sm" data-act="crearanio">Crear ${r.Y}</button></div>`;
   // Lo que toca
   html += `<h3 class="rsec">Lo que toca</h3><div class="rtiles">
     ${tile('org', 'Tareas esta semana', tSem, tVen ? `<b class="neg">${plural(tVen, 'vencida', 'vencidas')}</b>` : 'ninguna vencida', tVen ? 'warn' : '')}
@@ -2224,18 +2242,21 @@ function viewResumen() {
   </div>`;
   const prox = AL.ordenarTareas(T.filter((t) => t.limite && AL.grupoSemana(t, h) <= 0), h);
   html += prox.length ? `<div class="list rlist">${prox.slice(0, 6).map((t) => filaTarea(t, h)).join('')}</div>${prox.length > 6 ? `<button class="rmas" data-ir="org">Ver las ${prox.length} en Organización ›</button>` : ''}` : '<p class="small" style="margin:8px 4px 0">Sin tareas para esta semana.</p>';
-  // Dinero y planes
-  const mesAct = r.ev.meses[r.H.m], nCuota = r.ev.meses[r.H.m].clientes;
+  // Dinero y planes (del año elegido; el pendiente de cobro es siempre el de hoy, de todos los años)
   const tP = r.D.reduce((a, d) => a + d.tPunt, 0);
-  html += `<h3 class="rsec">Dinero y planes</h3><div class="rtiles">
-    ${tile('inf:deudas', 'Pendiente de cobro', eur0(r.deuda), r.D.length ? plural(r.D.length, 'cliente', 'clientes') + (tP ? ' · ' + eur0(tP) + ' de puntuales' : '') : 'todo cobrado 🎉', r.deuda ? 'warn' : '')}
-    ${tile('clientes:cobros', 'Cobrado ' + r.H.y, eur0(r.cobrado), 'de ' + eur0(r.hastaHoy) + ' hasta ' + mesNombre(r.H.m), '', barra(r.hastaHoy ? r.cobrado / r.hastaHoy : 0))}
-    ${tile('clientes:planes', 'Planes enviados · ' + AL.MC[r.H.m], r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.base ? r.pl.enviados + ' de ' + r.pl.base + ' planes' : 'sin planes este mes', r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '', barra(r.pl.pct || 0))}
-    ${tile('clientes:cobros', 'Asesoría de ' + mesNombre(r.H.m), eur0(mesAct.total), plural(nCuota, 'cliente', 'clientes') + ' con cuota' + (mesAct.punt ? ' · puntuales ' + eur0(mesAct.punt) : ''))}
+  const cobSub = r.actual ? 'de ' + eur0(r.hastaHoy) + ' hasta ' + mesNombre(r.M) : r.M < 0 ? 'de ' + eur0(r.anio) + ' previsto' : 'de ' + eur0(r.hastaHoy) + ' del año';
+  let cuarta;
+  if (r.actual) { const x = r.ev.meses[r.M]; cuarta = tile('clientes:cobros', 'Asesoría de ' + mesNombre(r.M), eur0(x.total), plural(x.clientes, 'cliente', 'clientes') + ' con cuota' + (x.punt ? ' · puntuales ' + eur0(x.punt) : '')); }
+  else { const nCli = Math.max(0, ...r.ev.meses.map((x) => x.clientes)); cuarta = tile('clientes:cobros', 'Media mensual ' + r.Y, eur0(r.anio / 12), 'hasta ' + plural(nCli, 'cliente', 'clientes') + ' con cuota'); }
+  html += `<h3 class="rsec">Dinero y planes${r.actual ? '' : ' · ' + r.Y}</h3><div class="rtiles">
+    ${tile('inf:deudas', 'Pendiente de cobro (hoy)', eur0(r.deuda), r.D.length ? plural(r.D.length, 'cliente', 'clientes') + (tP ? ' · ' + eur0(tP) + ' de puntuales' : '') : 'todo cobrado 🎉', r.deuda ? 'warn' : '')}
+    ${tile('clientes:cobros', 'Cobrado ' + r.Y, eur0(r.cobrado), cobSub, '', barra(r.hastaHoy ? r.cobrado / r.hastaHoy : 0))}
+    ${tile('clientes:planes', 'Planes enviados · ' + r.plTxt, r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.futuro ? 'el año aún no ha empezado' : r.pl.base ? r.pl.enviados + ' de ' + r.pl.base + ' planes' + (r.actual ? '' : ' en el año') : (r.actual ? 'sin planes este mes' : 'sin planes'), r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '', barra(r.pl.pct || 0))}
+    ${cuarta}
   </div>`;
   // Evolución
-  html += `<h3 class="rsec">Evolución ${r.H.y} frente a ${r.H.y - 1}</h3>`;
-  if (!r.ant.hay) html += `<p class="small" style="margin:-2px 4px 8px">No hay datos de ${r.H.y - 1} en Asesor: solo se ve ${r.H.y}.</p>`;
+  html += `<h3 class="rsec">Evolución ${r.Y} frente a ${r.Y - 1}</h3>`;
+  if (!r.ant.hay) html += `<p class="small" style="margin:-2px 4px 8px">No hay datos de ${r.Y - 1} en Asesor: solo se ve ${r.Y}.</p>`;
   const G = [['ingresos', 'Ingresos de asesoría', '€ al mes · cuota del mes y puntuales'], ['planes', 'Planes de abonado', 'contratados cada mes'], ['clientes', 'Clientes de asesoramiento', 'con planes y cobros ese mes'], ['fincas', 'Fincas', 'que asesoras (foto de cada mes desde dic. 2026)']];
   html += `<div class="gcards">${G.map(([k, t, s]) => `<div class="gcard" data-gk="${k}"><div class="gcab"><div><b>${esc(t)}</b><span>${esc(s)}</span></div><strong id="gv-${k}"></strong></div><div class="chart" data-g="${k}"></div><div class="gley" id="gl-${k}"></div><div class="gdet" id="gd-${k}">Toca un mes para ver el detalle</div></div>`).join('')}</div>`;
   return html;
@@ -2243,15 +2264,15 @@ function viewResumen() {
 
 /* Gráficos SVG propios (sin librerías): se dibujan al ancho real de su caja y se rehacen al girar la tablet */
 function serieGraf(k) {
-  const H = HOYM(), cur = AL.evolucion(state, H.y), ant = AL.evolucion(state, H.y - 1);
-  if (k === 'ingresos') return { tipo: 'barras', cur: cur.meses, prev: ant.hay ? ant.meses.map((x) => x.total) : null, hasta: H.m, fmt: eur0 };
+  const H = HOYM(), { Y, M, actual } = resumenY(), cur = AL.evolucion(state, Y), ant = AL.evolucion(state, Y - 1);
+  if (k === 'ingresos') return { tipo: 'barras', cur: cur.meses, prev: ant.hay ? ant.meses.map((x) => x.total) : null, hasta: M, hoy: actual ? H.m : -1, fmt: eur0 };
   if (k === 'fincas') {
     const F = AL.fotos(state), v = (y) => AL.MC.map((_, m) => { const f = F.find((x) => x.mes === AL.ym(y, m)); return f ? f.fincas : null; });
-    const c = v(H.y); if (c[H.m] == null) c[H.m] = fincasEst().length;
-    const p = v(H.y - 1);
-    return { tipo: 'linea', cur: c, prev: p.some((x) => x != null) ? p : null, hasta: H.m, fmt: (n) => nf(n, 0, 0) };
+    const c = v(Y); if (actual && c[H.m] == null) c[H.m] = fincasEst().length;
+    const p = v(Y - 1);
+    return { tipo: 'linea', cur: c, prev: p.some((x) => x != null) ? p : null, hasta: M, hoy: actual ? H.m : -1, fmt: (n) => nf(n, 0, 0) };
   }
-  return { tipo: 'linea', cur: cur.meses.map((x) => (cur.hay ? x[k] : null)), prev: ant.hay ? ant.meses.map((x) => x[k]) : null, hasta: H.m, fmt: (n) => nf(n, 0, 0) };
+  return { tipo: 'linea', cur: cur.meses.map((x) => (cur.hay ? x[k] : null)), prev: ant.hay ? ant.meses.map((x) => x[k]) : null, hasta: M, hoy: actual ? H.m : -1, fmt: (n) => nf(n, 0, 0) };
 }
 /* Escala del eje: el paso más pequeño (1, 2, 2,5 o 5 × 10^n; en recuentos, sin decimales) con el que caben los datos en 5 rayas o menos */
 function escala(v, entero) {
@@ -2277,7 +2298,7 @@ function svgGraf(sr, w) {
     const v = esc0.step * i, y = Y(v);
     s += `<line x1="${L}" x2="${w - R}" y1="${y}" y2="${y}" class="g-grid"/><text x="${L - 6}" y="${y + 3.5}" class="g-ax" text-anchor="end">${esc(kFmt(v))}</text>`;
   }
-  AL.MC.forEach((n, m) => { s += `<text x="${X(m)}" y="${h - 6}" class="g-ax${m === sr.hasta ? ' g-hoy' : ''}" text-anchor="middle">${n.charAt(0)}</text>`; });
+  AL.MC.forEach((n, m) => { s += `<text x="${X(m)}" y="${h - 6}" class="g-ax${m === sr.hoy ? ' g-hoy' : ''}" text-anchor="middle">${n.charAt(0)}</text>`; });
   if (sr.tipo === 'barras') {
     const bw = Math.min(26, cw * 0.62);
     sr.cur.forEach((x, m) => {
@@ -2300,7 +2321,7 @@ function svgGraf(sr, w) {
   return s + '</svg>';
 }
 function detalleGraf(k, m) {
-  const sr = serieGraf(k), H = HOYM();
+  const sr = serieGraf(k), H = { y: resumenY().Y };
   const p = sr.prev ? sr.prev[m] : null;
   const ant = p == null ? '' : ` · ${H.y - 1}: ${sr.fmt(p)}`;
   if (k === 'ingresos') {
@@ -2312,7 +2333,7 @@ function detalleGraf(k, m) {
   return `<b>${AL.MES[m]} ${H.y}</b>: ${v == null ? '—' : sr.fmt(v)}${ant}`;
 }
 function pintarGraficos() {
-  const H = HOYM();
+  const H = { y: resumenY().Y };
   $$('.chart[data-g]').forEach((el) => {
     const k = el.dataset.g, sr = serieGraf(k);
     const w = Math.max(240, Math.floor(el.clientWidth || 320));
@@ -2322,7 +2343,7 @@ function pintarGraficos() {
       if (val) val.textContent = eur0(sr.cur.reduce((a, x) => a + x.total, 0));
       if (ley) ley.innerHTML = `<span><i class="l-cob"></i>Cobrado</span><span><i class="l-pend"></i>Sin cobrar</span>${sr.hasta < 11 ? '<span><i class="l-prev"></i>Previsto</span>' : ''}${sr.prev ? `<span><i class="l-ant"></i>${H.y - 1}</span>` : ''}`;
     } else {
-      const v = sr.cur[sr.hasta];
+      const v = sr.hasta >= 0 ? sr.cur[sr.hasta] : null;
       if (val) val.textContent = v == null ? '—' : sr.fmt(v);
       if (ley) ley.innerHTML = `<span><i class="l-cur"></i>${H.y}</span>${sr.prev ? `<span><i class="l-ant"></i>${H.y - 1}</span>` : ''}`;
     }
@@ -2336,7 +2357,7 @@ function irA(dest) {
   const [tab, sub] = String(dest).split(':');
   if (tab === 'inf') return abrirInforme(sub);
   if (tab === 'visitas') { ui.vSeg = sub || 'toca'; ui.qV = ''; }
-  if (tab === 'clientes') { ui.cSeg = sub || 'fichas'; ui.year = HOYM().y; ui.month = HOYM().m; if (sub === 'cobros') ui.cobFiltro = 'pend'; }
+  if (tab === 'clientes') { const R = resumenY(); ui.cSeg = sub || 'fichas'; ui.year = R.Y; ui.month = R.actual ? HOYM().m : R.M < 0 ? 0 : 11; if (sub === 'cobros') ui.cobFiltro = 'pend'; }
   if (tab === 'org') { ui.oSem = 'todas'; ui.oCli = 'todos'; ui.oTipo = 'Todos'; ui.oPrio = 'Todas'; }
   ui.tab = tab; renderAll(); window.scrollTo(0, 0);
 }
