@@ -34,7 +34,7 @@
 const CLAVE = 'CAMBIA-ESTA-CLAVE'; // debe ser idéntica a la que escribes en la app (⚙ Ajustes → Copia a la hoja «Asesor»)
 const AEMET_API_KEY = 'PON-AQUI-TU-CLAVE-DE-AEMET'; // la que te llega por correo desde opendata.aemet.es (solo aquí, nunca en GitHub)
 
-const PERMITIDAS = ['Clientes', 'Visitas', 'Tratamientos', 'Planes', 'Cobros', 'Trabajos puntuales', 'Tareas', 'Tareas hechas'];
+const PERMITIDAS = ['Clientes', 'Visitas', 'Tratamientos', 'Planes', 'Cobros', 'Trabajos puntuales', 'Tareas', 'Tareas hechas', 'Vigilancia'];
 const VERSION_MINIMA = '1.5.0'; // las versiones anteriores no conocen los trabajos puntuales ni las fincas puntuales y no deben subir la copia
 const CAL_NOMBRE = 'Asesor';
 const CAL_AVISO_MIN = 960; // 16 h antes de las 00:00 del domingo = el sábado a las 8:00

@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '2.1.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -742,6 +742,7 @@ function wireView() {
     if (!state.años[y] && confirm('¿Crear la tabla de ' + y + '? Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.')) { commit((c) => { AL.crearAnio(c, y); }); toast('Tabla de ' + y + ' creada'); }
   }; });
   $$('[data-ir]', v).forEach((b) => { b.onclick = () => irA(b.dataset.ir); });
+  wireVigilancia(v);
   $$('[data-cultc]', v).forEach((b) => { b.onclick = () => { ui.cultC = b.dataset.cultc; renderAll(); }; });
   $$('[data-cultv]', v).forEach((b) => { b.onclick = () => { ui.cultV = b.dataset.cultv; renderAll(); }; });
   $$('[data-planc]', v).forEach((b) => { b.onclick = () => abrirPlanificar(b.dataset.planc); });
@@ -948,7 +949,7 @@ function fichaHTML(c) {
     <div class="actions two"><button class="btn primary" data-f="visita">Nueva visita</button><button class="btn" data-f="trat">Nuevo tratamiento</button></div>`;
   html += `<div class="sec"><h3>Fincas (${fs.length})</h3><button data-f="finca">+ Finca</button></div>`;
   if (c.ases && fs.length) html += '<p class="small" style="margin:0 2px 8px">«Puntual»: finca que solo asesoras puntualmente; no sale en «Toca visitar».</p>';
-  html += fs.length ? `<div class="list compact">${ests.map(({ f, e, p }) => `<div class="mini"><button class="main" style="background:none;border:0;padding:0;text-align:left;flex:1;min-width:0;display:flex;justify-content:space-between;gap:10px;align-items:center" data-ffin="${esc(f.id)}"><div><div class="name">${esc(f.nombre)}${f.nueva ? '<span class="tag" style="background:var(--warn-soft);color:var(--warn)">pendiente de alta</span>' : ''}</div><div class="sub">${esc((f.cultivos || []).join(', ') || 'Sin cultivos')}</div></div><div class="side ${!p && e.toca ? 'alerta' : ''}">${esc(e.texto)}</div></button>${c.ases ? `<button class="paid${AL.fincaPuntual(state, f.id) ? ' punt' : ' off'}" data-fpunt="${esc(f.id)}" aria-pressed="${AL.fincaPuntual(state, f.id)}" title="Finca puntual: no sale en «Toca visitar»">Puntual</button>` : ''}</div>`).join('')}</div>`
+  html += fs.length ? `<div class="list compact">${ests.map(({ f, e, p }) => `<div class="mini"><button class="main" style="background:none;border:0;padding:0;text-align:left;flex:1;min-width:0;display:flex;justify-content:space-between;gap:10px;align-items:center" data-ffin="${esc(f.id)}"><div><div class="name">${esc(f.nombre)}${f.nueva ? '<span class="tag" style="background:var(--warn-soft);color:var(--warn)">pendiente de alta</span>' : ''}</div><div class="sub">${esc((f.cultivos || []).join(', ') || 'Sin cultivos')}</div>${VG.avisosFinca(state, f, h).map((a) => `<div class="sub neg">Vigilar ${esc(VG.corto(a.r))}: ya salió el ${fF(a.ant.fecha)}</div>`).join('')}</div><div class="side ${!p && e.toca ? 'alerta' : ''}">${esc(e.texto)}</div></button>${c.ases ? `<button class="paid${AL.fincaPuntual(state, f.id) ? ' punt' : ' off'}" data-fpunt="${esc(f.id)}" aria-pressed="${AL.fincaPuntual(state, f.id)}" title="Finca puntual: no sale en «Toca visitar»">Puntual</button>` : ''}</div>`).join('')}</div>`
     : `<p class="small">${c.mid ? 'Este cliente no tiene fincas en el maestro.' : 'Cliente sin enlazar con el maestro: sus fincas aparecerán al enlazarlo.'}</p>`;
   if (segs.length) html += `<div class="sec"><h3>Seguimientos (${segs.length})</h3></div><div class="list compact">${segs.map(filaSeg).join('')}</div>`;
   html += `<div class="sec"><h3>Visitas (${vis.length})</h3>${vis.length > 5 ? `<button data-f="vistodas">${fichaVerTodo.vis ? 'Ver menos' : 'Ver todas'}</button>` : ''}</div>`;
@@ -1316,7 +1317,7 @@ function dibujarVisitaForm() {
     <label class="fld"><span>Finca</span><select id="vfFin" ${hayCli ? '' : 'disabled'}><option value="">${hayCli ? 'Elige una finca…' : 'Primero elige el cliente'}</option>${fincas.map((f) => opt(f.id, f.nombre, f.id === finSel)).join('')}${hayCli ? opt('__nuevo', '+ Finca nueva…', finSel === '__nuevo') : ''}</select></label>
     ${finSel === '__nuevo' ? `<label class="fld"><span>Nombre de la finca nueva</span><input type="text" id="vfFinN" autocomplete="off" value="${esc(fv.finNuevo)}"></label>` : ''}
     ${est ? `<p class="hint">Última visita: ${est.ultima ? fF(est.ultima.fecha) + ' (' + esc(est.texto) + ')' : 'ninguna'}.</p>` : ''}
-    ${fv.cultivos.map((c) => bloqueCultivo(c)).join('')}
+    ${fv.cultivos.map((c) => bloqueCultivo(c, fObj && fObj.id)).join('')}
     ${(fObj || finSel === '__nuevo') ? `<label class="fld"><span>${fv.cultivos.length ? 'Añadir otro cultivo a la finca' : 'Cultivos de la finca'}</span><select id="vfAddC"><option value="">Añadir cultivo…</option>${resto.map((c) => opt(c, c, false)).join('')}</select></label>` : ''}
     <label class="fld"><span>Observaciones generales</span><textarea class="inp" id="vfObs" placeholder="Lo que has visto en la finca">${esc(fv.obs)}</textarea></label>
     <label class="fld"><span>Acción pendiente</span><input type="text" id="vfAcc" autocomplete="off" placeholder="Ej. Volver a mirar el riego del sector 2" value="${esc(fv.accion)}"></label>
@@ -1328,7 +1329,7 @@ function dibujarVisitaForm() {
     <div class="actions"><button class="btn primary" id="vfG">${fv.id ? 'Guardar cambios' : 'Guardar visita'}</button></div>`;
   wireVisitaForm(body);
 }
-function bloqueCultivo(c) {
+function bloqueCultivo(c, finId) {
   const s = fv.sel[c] || { fen: '', plagas: {} };
   const on = fv.vis[c] !== false;
   const plagas = AL.ordenPlagas(state, c);
@@ -1336,6 +1337,7 @@ function bloqueCultivo(c) {
     <div class="cuerpo">
       <label class="fld"><span>Estado fenológico</span><select data-fen="${esc(c)}"><option value="">Sin indicar</option>${state.fenologias.map((f) => opt(f.nombre, f.nombre, N(f.nombre) === N(s.fen))).join('')}</select></label>
       <div class="nueva"><input type="text" data-nfen="${esc(c)}" placeholder="Nuevo estado fenológico"><button class="btn" data-addfen="${esc(c)}">Añadir</button></div>
+      ${vigVisita(c, finId)}
       <div class="fld" style="margin-top:14px"><span>Plagas y enfermedades · toca para subir el nivel (leve, media, alta, quitar)</span></div>
       <div class="chips wrap">${plagas.map((p) => { const n = s.plagas[p.nombre] || ''; return `<button class="chip sm ${n ? 'nivel-' + n : ''}" data-pl="${esc(p.nombre)}" data-c="${esc(c)}">${esc(p.nombre)}${n ? ' · ' + n : ''}</button>`; }).join('') || '<span class="small">Aún no hay ninguna. Añade la primera.</span>'}</div>
       <div class="nueva"><input type="text" data-nplaga="${esc(c)}" placeholder="Nueva plaga o enfermedad"><button class="btn" data-addplaga="${esc(c)}">Añadir</button></div>
@@ -1374,6 +1376,7 @@ function wireVisitaForm(body) {
       fv.sel[c].plagas[p.nombre] = fv.sel[c].plagas[p.nombre] || 'leve'; toque(); redrawSheet();
     };
   });
+  wireVigVisita(body, toque);
   $$('[data-addfen]', body).forEach((b) => {
     b.onclick = () => {
       const c = b.dataset.addfen, inp = $(`[data-nfen="${CSS.escape(c)}"]`, body);
@@ -2251,6 +2254,8 @@ function viewResumen() {
   </div>`;
   const prox = AL.ordenarTareas(T.filter((t) => t.limite && AL.grupoSemana(t, h) <= 0), h);
   html += prox.length ? `<div class="list rlist">${prox.slice(0, 6).map((t) => filaTarea(t, h)).join('')}</div>${prox.length > 6 ? `<button class="rmas" data-ir="org">Ver las ${prox.length} en Organización ›</button>` : ''}` : '<p class="small" style="margin:8px 4px 0">Sin tareas para esta semana.</p>';
+  // Vigilancia de plagas (2.1.0)
+  html += htmlVigilancia();
   // Dinero y planes (del año elegido; el pendiente de cobro es siempre el de hoy, de todos los años)
   const tP = r.D.reduce((a, d) => a + d.tPunt, 0);
   const cobSub = r.actual ? 'de ' + eur0(r.hastaHoy) + ' hasta ' + mesNombre(r.M) : r.M < 0 ? 'de ' + eur0(r.anio) + ' previsto' : 'de ' + eur0(r.hastaHoy) + ' del año';

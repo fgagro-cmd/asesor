@@ -17,6 +17,17 @@ Pantalla: en el móvil, pestañas abajo; desde 760 px de ancho (tablet y ordenad
 
 El repositorio es público: **no lleva ningún dato de clientes**. Los datos se traen desde las copias de las apps antiguas (⚙ Ajustes → «Traer datos de las apps antiguas»).
 
+## Vigilancia de plagas (2.1.0)
+
+- **Resumen → Vigilar en <mes>**: lo que empieza, lo que hay que preparar y lo que sigue, con las fincas afectadas y sus antecedentes (visitas de los últimos 15 meses).
+- **En la visita**: por cultivo, qué mirar, cómo y con qué umbral; «Anotar» lo marca como leve.
+- **Ficha del cliente**: aviso en la finca donde ya salió esa plaga.
+- **Resumen → Protocolo**: corregir meses, umbrales y «Mi criterio», añadir o desactivar plagas. Se sincroniza entre aparatos.
+
+Para que la hoja «Asesor» tenga la pestaña **Vigilancia**, hay que pegar de nuevo `google-sheets/Codigo.gs` en el script (conservando tus dos líneas `const CLAVE` y `const AEMET_API_KEY`) y publicar una **Nueva versión**.
+
+Los meses de inicio son una propuesta; los umbrales llevan su fuente y en olivo están pendientes de contrastar.
+
 ## Archivos
 
 | Archivo | Para qué |
@@ -25,6 +36,7 @@ El repositorio es público: **no lleva ningún dato de clientes**. Los datos se 
 | `logic.js` | Cálculos (visitas, planes y cobros, importación, tablas de la hoja, fusión entre aparatos) |
 | `informes.js` | Informes en PDF y Excel (2.0.0): clientes por cultivo, visitas, tratamientos, deudas, extracto de deuda y resumen anual de un cliente |
 | `tiempo.js` | Tiempo para tratamientos (1.6.0): lee la previsión de AEMET y aplica los umbrales de la guía |
+| `vigilancia.js`, `vigilancia-ui.js` | Protocolo de vigilancia de plagas y sus pantallas |
 | `maestros.js` | Enlace con los maestros (el mismo que en Ventas, Gestión fincas y AgroServicios) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Instalación y funcionamiento sin conexión |
 | `vendor/` | Letras de la tarjeta, html2canvas (imagen), xlsx (Excel) y jsPDF con autotable (PDF de los informes, licencia MIT) |

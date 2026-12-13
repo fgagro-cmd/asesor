@@ -136,7 +136,7 @@
       v: 1, clientes: [], fincasNuevas: [], cultivosExtra: {}, visitas: [], trat: [], plantillas: [], productos: [],
       plagas: [], fenologias: [], cultivos: ['Limonero', 'Naranjo', 'Pomelo', 'Mandarino', 'Almendro', 'Albaricoquero', 'Melocotonero', 'Nectarino', 'Paraguayo', 'Olivo', 'Otro'],
       años: {}, ajustes: { marca: 'FG Agro', dias: { ...DIAS_DEFECTO } }, mxPend: [], importes: {}, tareas: [], hechas: [],
-      puntuales: [], finPunt: {},
+      puntuales: [], finPunt: {}, vigilancia: [],
     };
   }
   function migrar(s) {
@@ -145,7 +145,7 @@
     const st = { ...b, ...s };
     st.ajustes = { ...b.ajustes, ...(s.ajustes || {}) };
     st.ajustes.dias = { ...DIAS_DEFECTO, ...((s.ajustes || {}).dias || {}) };
-    for (const k of ['clientes', 'fincasNuevas', 'visitas', 'trat', 'plantillas', 'productos', 'plagas', 'fenologias', 'cultivos', 'mxPend', 'tareas', 'hechas', 'puntuales']) if (!Array.isArray(st[k])) st[k] = b[k];
+    for (const k of ['clientes', 'fincasNuevas', 'visitas', 'trat', 'plantillas', 'productos', 'plagas', 'fenologias', 'cultivos', 'mxPend', 'tareas', 'hechas', 'puntuales', 'vigilancia']) if (!Array.isArray(st[k])) st[k] = b[k];
     for (const k of ['cultivosExtra', 'años', 'importes', 'finPunt']) if (!st[k] || typeof st[k] !== 'object') st[k] = {};
     st.v = 1;
     return st;
@@ -637,7 +637,7 @@
      El estado se ve como un conjunto de registros con clave (un cliente, una visita, un mes de planes y cobros
      de un cliente…). Cada registro lleva la hora de su último cambio (st.sello) y los borrados dejan su hora
      (st.borrados). Al juntar dos copias, en cada registro gana el cambio más reciente; si empatan, la de la hoja. */
-  const COLS = { clientes: ['cli', 'id'], fincasNuevas: ['fn', 'id'], visitas: ['vis', 'id'], trat: ['tr', 'id'], productos: ['pr', 'id'], mxPend: ['mp', 'k'], tareas: ['ta', 'id'], hechas: ['th', 'id'], puntuales: ['pu', 'id'] };
+  const COLS = { clientes: ['cli', 'id'], fincasNuevas: ['fn', 'id'], visitas: ['vis', 'id'], trat: ['tr', 'id'], productos: ['pr', 'id'], mxPend: ['mp', 'k'], tareas: ['ta', 'id'], hechas: ['th', 'id'], puntuales: ['pu', 'id'], vigilancia: ['vg', 'id'] };
   const LISTAS = { plagas: ['pg', (x) => x && x.nombre], fenologias: ['fe', (x) => x && x.nombre], plantillas: ['pl', (x) => x && x.nombre], cultivos: ['cu', (x) => x] };
   const CONOCIDAS = new Set(['v', 'sello', 'borrados', 'cultivosExtra', 'finPunt', 'años', 'ajustes', 'importes', ...Object.keys(COLS), ...Object.keys(LISTAS)]);
   const J = (v) => JSON.stringify(v === undefined ? null : v);
@@ -671,7 +671,7 @@
   }
   /* Map clave → JSON → estado */
   function reconstruir(m) {
-    const st = { v: 1, clientes: [], fincasNuevas: [], cultivosExtra: {}, finPunt: {}, visitas: [], trat: [], plantillas: [], productos: [], plagas: [], fenologias: [], cultivos: [], años: {}, ajustes: { dias: {} }, mxPend: [], importes: {}, tareas: [], hechas: [], puntuales: [] };
+    const st = { v: 1, clientes: [], fincasNuevas: [], cultivosExtra: {}, finPunt: {}, visitas: [], trat: [], plantillas: [], productos: [], plagas: [], fenologias: [], cultivos: [], años: {}, ajustes: { dias: {} }, mxPend: [], importes: {}, tareas: [], hechas: [], puntuales: [], vigilancia: [] };
     const porPre = {}; for (const [col, [pre]] of Object.entries(COLS)) porPre[pre] = col;
     const listas = {}; for (const [lista, [pre]] of Object.entries(LISTAS)) listas[pre] = { lista, items: new Map(), orden: [] };
     const filas = {};
@@ -821,6 +821,7 @@
     const hec = (st.hechas || []).slice().sort((a, b) => (b.hecha || '').localeCompare(a.hecha || '')).map((t) => [
       t.hecha || '', t.limite || '', t.limite ? (t.hecha <= t.limite ? 'Sí' : 'No') : '', t.tipo, t.prioridad || '', nomCli(t.cli), midCli(t.cli), t.finNom || '', t.texto || '', t.creada || '', t.id]);
     const EUR = '#,##0.00', F = 'dd/mm/yyyy';
+    const vg = (typeof module !== 'undefined' && module.exports ? require('./vigilancia.js') : root.VG).tabla(st);
     return [
       { nombre: 'Clientes', cabecera: ['Cliente', 'ID cliente', 'Fincas', 'Fincas que toca visitar', 'Última visita', 'Finca última visita', 'Tratamientos', 'Planes ' + y0, 'Precio/mes (€)', 'Cobrado ' + y0 + ' (€)', 'Pendiente ' + y0 + ' (€)', 'Primer mes', 'Baja (último mes)', 'Fincas puntuales (ID)', 'Fincas puntuales'], filas: cli, fechas: [4], formatos: [null, null, '0', '0', F, null, '0', '0', EUR, EUR, EUR, null, null, null, null] },
       { nombre: 'Visitas', cabecera: ['Fecha', 'Cliente', 'ID cliente', 'Finca', 'ID finca', 'Cultivo', 'Estado fenológico', 'Plagas y enfermedades', 'Observaciones', 'Acción pendiente', 'Seguimiento', 'Hecho', 'Fotos', 'ID visita'], filas: vis, fechas: [0, 10], formatos: [F, null, null, null, null, null, null, null, null, null, F, null, null, null] },
@@ -830,6 +831,7 @@
       { nombre: 'Trabajos puntuales', cabecera: ['Fecha', 'Cliente', 'ID cliente', 'Finca', 'ID finca', 'Tipo', 'Descripción', 'Importe (€)', 'Cobrado', 'Fecha de cobro', 'ID trabajo'], filas: pnt, fechas: [0, 9], formatos: [F, null, null, null, null, null, null, EUR, null, F, null] },
       { nombre: 'Tareas', cabecera: ['Semana (domingo)', 'Cuándo', 'Tipo', 'Prioridad', 'Cliente', 'ID cliente', 'Finca', 'Tarea', 'Mes del plan', 'Apuntada', 'ID tarea'], filas: tar, fechas: [0, 9], formatos: [F, null, null, null, null, null, null, null, null, F, null] },
       { nombre: 'Tareas hechas', cabecera: ['Hecha', 'Semana prevista (domingo)', 'En plazo', 'Tipo', 'Prioridad', 'Cliente', 'ID cliente', 'Finca', 'Tarea', 'Apuntada', 'ID tarea'], filas: hec, fechas: [0, 1, 9], formatos: [F, F, null, null, null, null, null, null, null, F, null] },
+      vg,
     ];
   }
   /* Tareas con fecha para el calendario «Asesor» de Google */

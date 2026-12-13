@@ -645,3 +645,15 @@ h3.rsec { margin: 16px 4px 8px; font-size: 15px; }
 .aviso-anio { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--warn-soft); border-radius: 14px; padding: 12px 12px 12px 14px; margin: 8px 0 4px; }
 .aviso-anio b { display: block; }
 .aviso-anio span { display: block; font-size: 13px; color: var(--muted); }
+
+/* Vigilancia de plagas (2.1.0) */
+.vg-sec { display: flex; justify-content: space-between; align-items: center; }
+.vg-tag { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 3px 10px; white-space: nowrap; background: var(--ok-soft); color: var(--ok); }
+.vg-tag.empieza { background: var(--warn-soft); color: var(--warn); }
+.vg-tag.prepara { background: transparent; color: var(--muted); border: 1px solid var(--muted); }
+.vg-mas > summary, .vg-vis > summary { cursor: pointer; padding: 10px 4px; font-weight: 600; font-size: 14px; }
+.vg-vis { margin-top: 8px; }
+.vg-item { border-top: 1px solid rgba(128,128,128,.25); padding: 10px 0; }
+.vg-item .cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.vg-dato { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; box-shadow: var(--shadow); }
+.vg-dato span { display: block; color: var(--muted); font-size: 13px; }
