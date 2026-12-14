@@ -657,3 +657,23 @@ h3.rsec { margin: 16px 4px 8px; font-size: 15px; }
 .vg-item .cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .vg-dato { background: var(--card); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; box-shadow: var(--shadow); }
 .vg-dato span { display: block; color: var(--muted); font-size: 13px; }
+
+/* Sanidad › Plagas (2.2.0) */
+.mini.vg-prot { align-items: flex-start; }
+.mini.vg-prot .sub b { color: var(--ink); font-weight: 600; }
+.mini.dim, .vg-cal.dim { opacity: .5; }
+.vg-cals { background: var(--card); border-radius: 12px; box-shadow: var(--shadow); padding: 6px 10px; margin-bottom: 8px; }
+.vg-cal { display: grid; grid-template-columns: minmax(0, 1fr) repeat(12, minmax(14px, 26px)); gap: 2px; align-items: center; width: 100%; border: 0; background: none; padding: 5px 0; text-align: left; font: inherit; color: inherit; border-top: 1px solid rgba(128,128,128,.15); }
+.vg-cal.cab { border-top: 0; padding: 2px 0; }
+.vg-cal span { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; }
+.vg-cal i { height: 14px; border-radius: 3px; background: rgba(128,128,128,.12); font-style: normal; font-size: 11px; text-align: center; line-height: 14px; color: var(--muted); }
+.vg-cal.cab i { background: none; }
+.vg-cal.cab i.hoy { color: var(--ink); font-weight: 700; }
+.vg-cal i.on { background: var(--ok-soft); box-shadow: inset 0 0 0 1px var(--ok); }
+.vg-cal i.on.ini { background: var(--ok); }
+.vg-cal:not(.cab) i.hoy { outline: 2px solid var(--warn); outline-offset: -1px; }
+@media (max-width: 600px) {
+  .vg-cal { grid-template-columns: repeat(12, 1fr); row-gap: 3px; }
+  .vg-cal span { grid-column: 1 / -1; white-space: normal; }
+  .vg-cal.cab span { display: none; }
+}

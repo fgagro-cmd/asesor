@@ -17,12 +17,15 @@ Pantalla: en el móvil, pestañas abajo; desde 760 px de ancho (tablet y ordenad
 
 El repositorio es público: **no lleva ningún dato de clientes**. Los datos se traen desde las copias de las apps antiguas (⚙ Ajustes → «Traer datos de las apps antiguas»).
 
-## Vigilancia de plagas (2.1.0)
+## Sanidad y vigilancia de plagas (2.1.0 y 2.2.0)
 
-- **Resumen → Vigilar en <mes>**: lo que empieza, lo que hay que preparar y lo que sigue, con las fincas afectadas y sus antecedentes (visitas de los últimos 15 meses).
+- **Pestaña Sanidad** (2.2.0) junta tres apartados: **Plagas**, **Tratamientos** y **Tiempo**. La app queda con 5 pestañas: Resumen · Clientes · Visitas · Sanidad · Organización.
+- **Sanidad › Plagas**, con filtro por cultivo:
+  - **Activas este mes**: las que empiezan, las que siguen y las que hay que preparar para el mes que viene, con sus fincas y antecedentes (visitas de los últimos 15 meses).
+  - **Protocolo**: todas las plagas con cómo vigilar, umbral, «Mi criterio» y fuente; se corrigen, añaden o desactivan aquí. Se sincroniza entre aparatos.
+  - **Calendario**: cada plaga como una barra de enero a diciembre.
 - **En la visita**: por cultivo, qué mirar, cómo y con qué umbral; «Anotar» lo marca como leve.
-- **Ficha del cliente**: aviso en la finca donde ya salió esa plaga.
-- **Resumen → Protocolo**: corregir meses, umbrales y «Mi criterio», añadir o desactivar plagas. Se sincroniza entre aparatos.
+- Desde 2.2.0 ya no salen en Resumen ni en la ficha del cliente.
 
 Para que la hoja «Asesor» tenga la pestaña **Vigilancia**, hay que pegar de nuevo `google-sheets/Codigo.gs` en el script (conservando tus dos líneas `const CLAVE` y `const AEMET_API_KEY`) y publicar una **Nueva versión**.
 

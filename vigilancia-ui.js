@@ -5,21 +5,57 @@ const capVG = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const ETQ_VG = { empieza: 'empieza', activo: 'sigue', prepara: 'prepara' };
 const antTxt = (a) => 'Ya salió el ' + fF(a.fecha) + ' (' + a.nombre + ', ' + a.nivel + ')';
 
-/* ----- Resumen ----- */
-function htmlVigilancia() {
-  const L = VG.resumen(state, fincasEst(), hoy()), m = HOYM().m + 1;
-  const fila = (x) => `<button class="mini" data-vg="${esc(x.r.id)}"><div><div class="name">${esc(x.r.plaga)}</div><div class="sub">${esc(VG.GRUPOS[x.r.grupo].nombre + ' · ' + plural(x.fincas.length, 'finca', 'fincas'))}${x.nAnt ? ` · <b class="neg">${plural(x.nAnt, 'con antecedente', 'con antecedentes')}</b>` : ''}</div></div><span class="vg-tag ${x.e}">${ETQ_VG[x.e]}</span></button>`;
-  const arriba = L.filter((x) => x.e !== 'activo' || x.nAnt), resto = L.filter((x) => x.e === 'activo' && !x.nAnt);
-  let html = `<div class="sec vg-sec"><h3 class="rsec">Vigilar en ${mesVG(m)}</h3><button data-vgprot>Protocolo</button></div>`;
-  if (!L.length) return html + '<p class="small" style="margin:0 4px">Nada que vigilar este mes en los cultivos de tus fincas.</p>';
-  if (arriba.length) html += `<div class="list compact">${arriba.map(fila).join('')}</div>`;
-  if (resto.length) html += `<details class="vg-mas"${ui.vgMas ? ' open' : ''}><summary>Sigue activo (${resto.length})</summary><div class="list compact">${resto.map(fila).join('')}</div></details>`;
-  return html;
+/* ----- Pestaña Sanidad › Plagas (2.2.0) ----- */
+const SAN = [['plagas', 'Plagas'], ['trat', 'Tratamientos'], ['tiempo', 'Tiempo']];
+const segSanidad = () => `<div class="seg">${SAN.map(([k, t]) => `<button data-sseg="${k}" aria-pressed="${ui.tab === k}">${t}</button>`).join('')}</div>`;
+const LETRAS_VG = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+/* Fincas y reglas según el cultivo elegido */
+function datosPlagas() {
+  const fe0 = fincasEst();
+  if (ui.cultP && !AL.cultivosDe(fe0).some((c) => N(c.nombre) === N(ui.cultP))) ui.cultP = '';
+  const c = ui.cultP;
+  const fe = c ? fe0.filter((x) => AL.tieneCultivo(x.f, c)) : fe0;
+  const vale = (r) => !c || VG.aplica(r, c);
+  return { fe0, fe, c, vale, L: VG.resumen(state, fe, hoy()).filter((x) => vale(x.r)) };
 }
-function wireVigilancia(v) {
-  const d = $('.vg-mas', v); if (d) d.ontoggle = () => { ui.vgMas = d.open; };
+function headPlagas() {
+  const L = VG.resumen(state, fincasEst(), hoy()), m = HOYM().m + 1;
+  const conAnt = new Set(); L.forEach((x) => x.fincas.forEach((o) => { if (o.ant) conAnt.add(o.f.id); }));
+  return `<div class="kpis three">${kpi('Empiezan en ' + mesVG(m), L.filter((x) => x.e === 'empieza').length, L.some((x) => x.e === 'empieza') ? 'warn' : '')}${kpi('Activas', L.filter((x) => x.e !== 'prepara').length)}${kpi('Fincas con antecedente', conAnt.size, conAnt.size ? 'warn' : '')}</div>`;
+}
+function viewPlagas() {
+  const d = datosPlagas(), m = HOYM().m + 1, sig = (m % 12) + 1;
+  let html = `<div class="chips">${[['activas', 'Activas este mes'], ['protocolo', 'Protocolo'], ['calendario', 'Calendario']].map(([k, t]) => `<button class="chip sm" data-pvista="${k}" aria-pressed="${ui.pVista === k}">${t}</button>`).join('')}</div>` + chipsCultivo(d.fe0, d.c, 'data-cultp');
+  const fila = (x) => `<button class="mini" data-vg="${esc(x.r.id)}"><div><div class="name">${esc(x.r.plaga)}</div><div class="sub">${esc(VG.GRUPOS[x.r.grupo].nombre + ' · ' + plural(x.fincas.length, 'finca', 'fincas'))}${x.nAnt ? ` · <b class="neg">${plural(x.nAnt, 'con antecedente', 'con antecedentes')}</b>` : ''}</div></div><span class="vg-tag ${x.e}">${ETQ_VG[x.e]}</span></button>`;
+  if (ui.pVista === 'activas') {
+    if (!d.L.length) return html + '<div class="empty">Nada que vigilar este mes' + (d.c ? ' en ' + esc(d.c.toLowerCase()) : ' en los cultivos de tus fincas') + '.</div>';
+    for (const [e, t] of [['empieza', 'Empiezan en ' + mesVG(m)], ['activo', 'Siguen activas'], ['prepara', 'Preparar para ' + mesVG(sig)]]) {
+      const G = d.L.filter((x) => x.e === e);
+      if (G.length) html += `<div class="sec"><h3>${esc(t)} (${G.length})</h3></div><div class="list compact">${G.map(fila).join('')}</div>`;
+    }
+    return html;
+  }
+  const P = VG.protocolo(state).filter(d.vale);
+  const grupos = Object.entries(VG.GRUPOS).map(([k, g]) => [g, P.filter((r) => r.grupo === k).sort((a, b) => ((a.ini - m + 12) % 12) - ((b.ini - m + 12) % 12) || a.plaga.localeCompare(b.plaga, 'es'))]).filter(([, L]) => L.length);
+  if (!grupos.length) return html + '<div class="empty">No hay plagas en el protocolo para este cultivo.</div>';
+  if (ui.pVista === 'protocolo') {
+    html += '<div class="actions"><button class="btn" data-vgnueva>+ Añadir plaga</button></div>';
+    for (const [g, L] of grupos) html += `<div class="sec"><h3>${esc(g.nombre)}</h3></div><div class="list compact">${L.map((r) => `<button class="mini vg-prot${r.off ? ' dim' : ''}" data-vgr="${esc(r.id)}"><div><div class="name">${esc(r.plaga)}</div>
+      <div class="sub">${capVG(mesVG(r.ini))} a ${mesVG(r.fin)}${r.off ? ' · desactivada' : ''}${r.cambiada ? ' · cambiada por ti' : ''}</div>
+      <div class="sub"><b>Cómo:</b> ${esc(r.como || '—')}</div><div class="sub"><b>Umbral:</b> ${esc(r.umbral || '—')}</div>${r.criterio ? `<div class="sub"><b>Mi criterio:</b> ${esc(r.criterio)}</div>` : ''}<div class="sub small">${esc(r.fuente || '')}</div></div><div class="side">›</div></button>`).join('')}</div>`;
+    return html;
+  }
+  const cab = `<div class="vg-cal cab"><span></span>${LETRAS_VG.map((l, i) => `<i class="${i + 1 === m ? 'hoy' : ''}">${l}</i>`).join('')}</div>`;
+  for (const [g, L] of grupos) html += `<div class="sec"><h3>${esc(g.nombre)}</h3></div><div class="vg-cals">${cab}${L.map((r) => `<button class="vg-cal${r.off ? ' dim' : ''}" data-vgr="${esc(r.id)}"><span>${esc(r.plaga)}</span>${LETRAS_VG.map((_, i) => { const mm = i + 1, on = !r.off && VG.estado({ ...r, off: false }, mm) && VG.estado({ ...r, off: false }, mm) !== 'prepara'; return `<i class="${on ? (mm === r.ini ? 'on ini' : 'on') : ''}${mm === m ? ' hoy' : ''}"></i>`; }).join('')}</button>`).join('')}</div>`;
+  return html + '<p class="small" style="margin:8px 4px">Más oscuro: mes en que empieza. Toca una plaga para corregirla.</p>';
+}
+function wirePlagas(v) {
+  $$('[data-sseg]', v).forEach((b) => { b.onclick = () => { ui.tab = b.dataset.sseg; renderAll(); if (ui.tab === 'tiempo' && !tiempoAlDia()) cargarTiempo(); }; });
+  $$('[data-pvista]', v).forEach((b) => { b.onclick = () => { ui.pVista = b.dataset.pvista; renderAll(); }; });
+  $$('[data-cultp]', v).forEach((b) => { b.onclick = () => { ui.cultP = b.dataset.cultp; renderAll(); }; });
   $$('[data-vg]', v).forEach((b) => { b.onclick = () => abrirVigilancia(b.dataset.vg); });
-  $$('[data-vgprot]', v).forEach((b) => { b.onclick = () => abrirProtocolo(); });
+  $$('[data-vgr]', v).forEach((b) => { b.onclick = () => abrirRegla(b.dataset.vgr); });
+  $$('[data-vgnueva]', v).forEach((b) => { b.onclick = () => abrirRegla(null); });
 }
 function abrirVigilancia(id) {
   openSheet('Vigilar', '', () => {
@@ -68,16 +104,7 @@ function wireVigVisita(body, toque) {
   });
 }
 
-/* ----- Protocolo (editor) ----- */
-function abrirProtocolo() {
-  openSheet('Protocolo de vigilancia', '', () => {
-    const body = $('.sheet-body', sheetRoot), L = VG.protocolo(state);
-    body.innerHTML = `<div class="actions"><button class="btn primary" id="vgNueva">+ Añadir plaga</button></div>` + Object.entries(VG.GRUPOS).map(([k, g]) => `<div class="sec"><h3>${esc(g.nombre)}</h3></div><div class="list compact">${L.filter((r) => r.grupo === k).sort((a, b) => a.ini - b.ini).map((r) => `<button class="mini" data-vgr="${esc(r.id)}"><div><div class="name">${esc(r.plaga)}</div><div class="sub">${capVG(mesVG(r.ini))} a ${mesVG(r.fin)}${r.off ? ' · desactivada' : ''}${r.cambiada ? ' · cambiada por ti' : ''}</div></div><div class="side">›</div></button>`).join('')}</div>`).join('');
-    $('#vgNueva', body).onclick = () => reopen(() => abrirRegla(null));
-    $$('[data-vgr]', body).forEach((b) => { b.onclick = () => reopen(() => abrirRegla(b.dataset.vgr)); });
-  });
-  redrawSheet();
-}
+/* ----- Editor de una plaga del protocolo ----- */
 function abrirRegla(id) {
   const r = id ? VG.protocolo(state).find((x) => x.id === id) : { grupo: 'citricos', plaga: '', ini: HOYM().m + 1, fin: HOYM().m + 1, como: '', umbral: '', criterio: '', off: false };
   if (!r) return;
@@ -98,11 +125,11 @@ function abrirRegla(id) {
     if (nueva) Object.assign(x, nueva);
     else if (r.propia) Object.assign(x, { grupo: r.grupo, plaga: r.plaga });
     commit((s) => { const i = s.vigilancia.findIndex((v) => v.id === x.id); if (i < 0) s.vigilancia.push(x); else s.vigilancia[i] = x; });
-    toast('Guardado'); reopen(abrirProtocolo);
+    toast('Guardado'); closeSheet();
   };
   const d = $('#vrD', body);
   if (d) d.onclick = () => {
     if (!window.confirm(r.propia ? '¿Borrar esta plaga del protocolo?' : '¿Perder tus cambios y volver al texto original?')) return;
-    commit((s) => { s.vigilancia = s.vigilancia.filter((v) => v.id !== id); }); reopen(abrirProtocolo);
+    commit((s) => { s.vigilancia = s.vigilancia.filter((v) => v.id !== id); }); closeSheet();
   };
 }

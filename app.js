@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -454,7 +454,7 @@ function calStatusText() {
 }
 
 /* ---------- Pestañas ---------- */
-const ui = { tab: 'resumen', cultC: '', cultV: '', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '' };
+const ui = { tab: 'resumen', cultC: '', cultV: '', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '', pVista: 'activas', cultP: '', sanSeg: 'plagas' };
 const nomCli = (id) => { const c = AL.cliente(state, id); return c ? c.nombre : '(sin cliente)'; };
 const fincasEst = () => AL.fincasEstado(state, IX, hoy());
 
@@ -511,19 +511,22 @@ function pintarAvisoCopia() {
 }
 
 function renderAll() {
-  $$('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false'));
+  const enSan = ['plagas', 'trat', 'tiempo'].includes(ui.tab); if (enSan) ui.sanSeg = ui.tab;
+  $$('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === (enSan ? 'sanidad' : ui.tab) ? 'page' : 'false'));
   const head = $('#head'), view = $('#view'), fab = $('#fab');
   fab.hidden = false;
   if (ui.tab === 'resumen') { head.innerHTML = headResumen(); view.innerHTML = viewResumen(); fab.hidden = true; }
   else if (ui.tab === 'visitas') { head.innerHTML = headVisitas(); view.innerHTML = viewVisitas(); $('#fabLabel').textContent = 'Nueva visita'; }
-  else if (ui.tab === 'trat') { head.innerHTML = headTrat(); view.innerHTML = viewTrat(); $('#fabLabel').textContent = 'Nuevo tratamiento'; }
+  else if (ui.tab === 'plagas') { head.innerHTML = headPlagas(); view.innerHTML = segSanidad() + viewPlagas(); $('#fabLabel').textContent = 'Plaga'; }
+  else if (ui.tab === 'trat') { head.innerHTML = headTrat(); view.innerHTML = segSanidad() + viewTrat(); $('#fabLabel').textContent = 'Nuevo tratamiento'; }
   else if (ui.tab === 'org') { head.innerHTML = headOrg(); view.innerHTML = viewOrg(); $('#fabLabel').textContent = 'Nueva tarea'; }
-  else if (ui.tab === 'tiempo') { head.innerHTML = headTiempo(); view.innerHTML = viewTiempo(); fab.hidden = true; }
+  else if (ui.tab === 'tiempo') { head.innerHTML = headTiempo(); view.innerHTML = segSanidad() + viewTiempo(); fab.hidden = true; }
   else {
     head.innerHTML = headClientes(); view.innerHTML = viewClientes();
     $('#fabLabel').textContent = ui.cSeg === 'fichas' ? 'Cliente' : ui.cSeg === 'punt' ? 'Trabajo puntual' : 'Cliente en ' + ui.year;
   }
   wireView();
+  if (enSan) wirePlagas($('#view'));
   if (ui.tab === 'resumen') pintarGraficos();
   renderStatus();
   const nToca = fincasEst().filter((x) => x.e.toca).length, nSeg = AL.seguimientos(state).filter((v) => v.seg && v.seg < hoy()).length;
@@ -742,7 +745,6 @@ function wireView() {
     if (!state.años[y] && confirm('¿Crear la tabla de ' + y + '? Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.')) { commit((c) => { AL.crearAnio(c, y); }); toast('Tabla de ' + y + ' creada'); }
   }; });
   $$('[data-ir]', v).forEach((b) => { b.onclick = () => irA(b.dataset.ir); });
-  wireVigilancia(v);
   $$('[data-cultc]', v).forEach((b) => { b.onclick = () => { ui.cultC = b.dataset.cultc; renderAll(); }; });
   $$('[data-cultv]', v).forEach((b) => { b.onclick = () => { ui.cultV = b.dataset.cultv; renderAll(); }; });
   $$('[data-planc]', v).forEach((b) => { b.onclick = () => abrirPlanificar(b.dataset.planc); });
@@ -949,7 +951,7 @@ function fichaHTML(c) {
     <div class="actions two"><button class="btn primary" data-f="visita">Nueva visita</button><button class="btn" data-f="trat">Nuevo tratamiento</button></div>`;
   html += `<div class="sec"><h3>Fincas (${fs.length})</h3><button data-f="finca">+ Finca</button></div>`;
   if (c.ases && fs.length) html += '<p class="small" style="margin:0 2px 8px">«Puntual»: finca que solo asesoras puntualmente; no sale en «Toca visitar».</p>';
-  html += fs.length ? `<div class="list compact">${ests.map(({ f, e, p }) => `<div class="mini"><button class="main" style="background:none;border:0;padding:0;text-align:left;flex:1;min-width:0;display:flex;justify-content:space-between;gap:10px;align-items:center" data-ffin="${esc(f.id)}"><div><div class="name">${esc(f.nombre)}${f.nueva ? '<span class="tag" style="background:var(--warn-soft);color:var(--warn)">pendiente de alta</span>' : ''}</div><div class="sub">${esc((f.cultivos || []).join(', ') || 'Sin cultivos')}</div>${VG.avisosFinca(state, f, h).map((a) => `<div class="sub neg">Vigilar ${esc(VG.corto(a.r))}: ya salió el ${fF(a.ant.fecha)}</div>`).join('')}</div><div class="side ${!p && e.toca ? 'alerta' : ''}">${esc(e.texto)}</div></button>${c.ases ? `<button class="paid${AL.fincaPuntual(state, f.id) ? ' punt' : ' off'}" data-fpunt="${esc(f.id)}" aria-pressed="${AL.fincaPuntual(state, f.id)}" title="Finca puntual: no sale en «Toca visitar»">Puntual</button>` : ''}</div>`).join('')}</div>`
+  html += fs.length ? `<div class="list compact">${ests.map(({ f, e, p }) => `<div class="mini"><button class="main" style="background:none;border:0;padding:0;text-align:left;flex:1;min-width:0;display:flex;justify-content:space-between;gap:10px;align-items:center" data-ffin="${esc(f.id)}"><div><div class="name">${esc(f.nombre)}${f.nueva ? '<span class="tag" style="background:var(--warn-soft);color:var(--warn)">pendiente de alta</span>' : ''}</div><div class="sub">${esc((f.cultivos || []).join(', ') || 'Sin cultivos')}</div></div><div class="side ${!p && e.toca ? 'alerta' : ''}">${esc(e.texto)}</div></button>${c.ases ? `<button class="paid${AL.fincaPuntual(state, f.id) ? ' punt' : ' off'}" data-fpunt="${esc(f.id)}" aria-pressed="${AL.fincaPuntual(state, f.id)}" title="Finca puntual: no sale en «Toca visitar»">Puntual</button>` : ''}</div>`).join('')}</div>`
     : `<p class="small">${c.mid ? 'Este cliente no tiene fincas en el maestro.' : 'Cliente sin enlazar con el maestro: sus fincas aparecerán al enlazarlo.'}</p>`;
   if (segs.length) html += `<div class="sec"><h3>Seguimientos (${segs.length})</h3></div><div class="list compact">${segs.map(filaSeg).join('')}</div>`;
   html += `<div class="sec"><h3>Visitas (${vis.length})</h3>${vis.length > 5 ? `<button data-f="vistodas">${fichaVerTodo.vis ? 'Ver menos' : 'Ver todas'}</button>` : ''}</div>`;
@@ -2254,8 +2256,6 @@ function viewResumen() {
   </div>`;
   const prox = AL.ordenarTareas(T.filter((t) => t.limite && AL.grupoSemana(t, h) <= 0), h);
   html += prox.length ? `<div class="list rlist">${prox.slice(0, 6).map((t) => filaTarea(t, h)).join('')}</div>${prox.length > 6 ? `<button class="rmas" data-ir="org">Ver las ${prox.length} en Organización ›</button>` : ''}` : '<p class="small" style="margin:8px 4px 0">Sin tareas para esta semana.</p>';
-  // Vigilancia de plagas (2.1.0)
-  html += htmlVigilancia();
   // Dinero y planes (del año elegido; el pendiente de cobro es siempre el de hoy, de todos los años)
   const tP = r.D.reduce((a, d) => a + d.tPunt, 0);
   const cobSub = r.actual ? 'de ' + eur0(r.hastaHoy) + ' hasta ' + mesNombre(r.M) : r.M < 0 ? 'de ' + eur0(r.anio) + ' previsto' : 'de ' + eur0(r.hastaHoy) + ' del año';
@@ -2590,7 +2590,7 @@ async function init() {
   prevSnap = structuredClone(state);
   if (mxOn() || paOn()) guardarConex();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  $$('.tab').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.tab; renderAll(); window.scrollTo(0, 0); if (ui.tab === 'tiempo' && !tiempoAlDia()) cargarTiempo(); }; });
+  $$('.tab').forEach((b) => { b.onclick = () => { ui.tab = b.dataset.tab === 'sanidad' ? ui.sanSeg : b.dataset.tab; renderAll(); window.scrollTo(0, 0); if (ui.tab === 'tiempo' && !tiempoAlDia()) cargarTiempo(); }; });
   $('#btnSettings').onclick = abrirAjustes;
   $('#mxStatus').onclick = abrirAjustes;
   $('#syncStatus').onclick = abrirAjustes;
@@ -2598,6 +2598,7 @@ async function init() {
   $('#fab').onclick = () => {
     if (ui.tab === 'visitas') abrirVisitaForm();
     else if (ui.tab === 'trat') abrirTratForm();
+    else if (ui.tab === 'plagas') abrirRegla(null);
     else if (ui.tab === 'org') abrirTareaForm(null, { cli: ui.oCli !== 'todos' ? ui.oCli : '', tipo: ui.oTipo !== 'Todos' && ui.oTipo !== 'Seguimiento' ? ui.oTipo : 'Visita' });
     else if (ui.cSeg === 'fichas') abrirNuevoCliente();
     else if (ui.cSeg === 'punt') abrirPuntualForm();
