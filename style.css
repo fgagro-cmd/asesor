@@ -516,7 +516,7 @@ textarea.inp { height: auto; min-height: 76px; padding: 10px 12px; resize: verti
 .tm-day { text-transform: none; }
 
 /* ---------- Asesor 2.0.0: Resumen, cultivos, informes y tablet ---------- */
-.tabs { grid-template-columns: repeat(6, 1fr); }
+.tabs { grid-template-columns: repeat(5, 1fr); }
 .tab .tl { font-size: 11px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: clip; padding: 0 1px; }
 /* Móviles estrechos: etiquetas cortas para que quepan las 6 pestañas */
 @media (max-width: 420px) {
