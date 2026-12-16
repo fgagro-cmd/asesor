@@ -11,8 +11,10 @@
  *   alta  -> da de alta un cliente, finca o producto nuevo con el siguiente ID libre
  *            y lo deja marcado en Revisar = «Sí» (amarillo) para que lo repases.
  *            Si la finca ya existe, añade los cultivos que falten (también con Revisar = «Sí»).
+ *   telefono -> guarda el teléfono de un cliente en su columna «Teléfono» (lo pide «Enviar planes»).
+ *            Solo escribe esa celda y anota el cambio en «Nota». Versión 16/12/2026.
  *
- * Las apps solo leen y dan altas (y añaden cultivos a una finca): nunca borran nada de los maestros.
+ * Las apps solo leen, dan altas, añaden cultivos a una finca y guardan teléfonos: nunca borran nada de los maestros.
  */
 
 const CLAVE = 'CAMBIA-ESTA-CLAVE'; // la misma que escribas en Ajustes → Maestros de cada app
@@ -38,6 +40,11 @@ function doPost(e) {
       const lock = LockService.getScriptLock();
       lock.waitLock(25000);
       try { return salida(alta(req)); } finally { lock.releaseLock(); }
+    }
+    if (req.accion === 'telefono') {
+      const lock = LockService.getScriptLock();
+      lock.waitLock(25000);
+      try { return salida(ponerTelefono(req)); } finally { lock.releaseLock(); }
     }
     return salida({ ok: false, error: 'accion desconocida' });
   } catch (err) {
@@ -94,7 +101,7 @@ const num = function (s) { const n = parseFloat(String(s || '').replace(',', '.'
 
 function leerTodo() {
   const cl = tabla('cliente').filas.map(function (r) {
-    return { id: r['ID'], nombre: r['Nombre'], alias: lista(r['Alias']), tipo: r['Tipo'], servicios: lista(r['Servicios']), estado: r['Estado'] || 'Activo', municipio: r['Municipio'] || '' };
+    return { id: r['ID'], nombre: r['Nombre'], alias: lista(r['Alias']), tipo: r['Tipo'], servicios: lista(r['Servicios']), estado: r['Estado'] || 'Activo', municipio: r['Municipio'] || '', telefono: r['Teléfono'] || '' };
   });
   const fi = tabla('finca').filas.map(function (r) {
     return { id: r['ID'], nombre: r['Nombre'], clienteId: r['Cliente ID'], propia: /^s[ií]/i.test(r['Propia']), cultivos: lista(r['Cultivos']), municipio: r['Municipio'] || '', ha: num(r['Superficie (ha)']), alias: lista(r['Alias']) };
@@ -177,6 +184,31 @@ function alta(req) {
   }
   t.sh.appendRow(t.cab.map(function (c) { return v[c] != null ? v[c] : ''; }));
   return { ok: true, id: id, existe: false };
+}
+
+/* ---------- Teléfono de un cliente ---------- */
+function ponerTelefono(req) {
+  const id = String(req.id || '').trim();
+  const tel = String(req.telefono || '').replace(/[^\d+ ]/g, '').trim();
+  if (!id) return { ok: false, error: 'falta el cliente' };
+  if (tel.replace(/\D/g, '').length < 9) return { ok: false, error: 'teléfono no válido' };
+  const t = tabla('cliente');
+  const col = t.cab.indexOf('Teléfono');
+  if (col < 0) return { ok: false, error: 'el maestro no tiene la columna Teléfono' };
+  const r = t.filas.find(function (x) { return x['ID'] === id; });
+  if (!r) return { ok: false, error: 'no encuentro el cliente ' + id };
+  if (String(r['Teléfono'] || '').trim() === tel) return { ok: true, id: id, cambiado: false };
+  const celda = t.sh.getRange(r._fila, col + 1);
+  celda.setNumberFormat('@');
+  celda.setValue(tel);
+  const cn = t.cab.indexOf('Nota');
+  if (cn > -1) {
+    const n = t.sh.getRange(r._fila, cn + 1);
+    const prev = String(n.getValue() || '').trim();
+    const txt = 'Teléfono ' + (r['Teléfono'] ? 'cambiado' : 'añadido') + ' desde ' + String(req.app || 'una app') + ' el ' + hoy() + '.';
+    n.setValue(prev ? prev + ' ' + txt : txt);
+  }
+  return { ok: true, id: id, cambiado: true };
 }
 
 function marcar(t, fila, texto) {
