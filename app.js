@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -367,6 +367,10 @@ function recibir(texto) {
     nuevo = structuredClone(r); AL.prepararSellos(nuevo, 0); n = 1;
   } else { const f = AL.fusionar(state, r); nuevo = AL.migrar(f.st); n = f.nL; }
   ultimoRemoto = AL.huella(r);
+  // 2.3.1: un aparato que ya tenía clientes del maestro los trae con otro identificador; se unen aquí mismo para que
+  // no salgan repetidos ni suban así a la hoja. Después se leen los maestros para dejar el nombre al día.
+  const junto = structuredClone(nuevo), { unidos } = AL.unirRepetidos(junto);
+  if (unidos) { AL.sellar(nuevo, junto, Date.now()); nuevo = junto; n += unidos; setTimeout(() => refreshMx({}), 100); }
   if (AL.huella(nuevo) !== AL.huella(state)) {
     state = nuevo; prevSnap = structuredClone(state);
     const copia = state;

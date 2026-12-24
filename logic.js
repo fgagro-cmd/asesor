@@ -423,6 +423,17 @@
     }
     st.mxPend = st.mxPend.filter((p) => !(p.tipo === 'finca' && p.ref === de));
   }
+  /* Une las fichas con el mismo ID del maestro (en orden de identificador, para que todos los aparatos unan igual).
+     No une dos fichas con planes y cobros en el mismo año. Devuelve { unidos, porMid: ID del maestro → ficha que queda }. */
+  function unirRepetidos(st) {
+    const porMid = new Map(); let unidos = 0;
+    for (const c of [...st.clientes].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+      if (!c.mid) continue;
+      if (!porMid.has(c.mid)) porMid.set(c.mid, c.id);
+      else if (!choqueAnios(st, c.id, porMid.get(c.mid)).length) { unirCliente(st, c.id, porMid.get(c.mid)); unidos++; }
+    }
+    return { unidos, porMid };
+  }
   /* Pone el estado al día con los maestros recién leídos. Devuelve un resumen de cambios. */
   function aplicarMaestros(st, ix, nuevoId) {
     const r = { renombrados: 0, enlazados: 0, nuevos: 0, unidos: 0, fincas: 0 };
@@ -436,12 +447,8 @@
       if (m && c.nombre !== m.nombre) { c.nombre = m.nombre; r.renombrados++; }
     }
     // Dos fichas locales con el mismo cliente del maestro: se unen en una
-    // (en orden de identificador, para que todos los aparatos unan igual)
-    const porMid = new Map();
-    for (const c of [...st.clientes].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
-      if (!c.mid) continue;
-      if (porMid.has(c.mid) && !choqueAnios(st, c.id, porMid.get(c.mid)).length) { unirCliente(st, c.id, porMid.get(c.mid)); r.unidos++; } else if (!porMid.has(c.mid)) porMid.set(c.mid, c.id);
-    }
+    const { porMid, unidos } = unirRepetidos(st);
+    r.unidos = unidos;
     // Clientes del maestro con servicio de asesoría que aún no están: entran en Asesor
     for (const m of ix.cli.values()) {
       if (porMid.has(m.id) || !esAsesoria(m) || MX.deBaja(m)) continue;
@@ -848,7 +855,7 @@
     DIAS_DEFECTO, frecuencia, FORM_TYPES, UNIDADES, formInfo, unidad, ordenMezcla, dosisTxt, NIVELES, parsePlagas, textoPlagas,
     vacio, migrar, valido, uniq, limpiar, altaPlaga, altaFen, ordenPlagas,
     cliente, delAsesor, esAsesoria, soloPuntuales, fincaPuntual, TIPOS_PUNTUAL, ICONO_PUNTUAL, conceptoPuntual, statsPuntuales, fincasDe, finca, ultimaVisita, estadoFinca, activo, fincasEstado, seguimientos, recientes,
-    buscarFincaCli, choqueAnios, unirCliente, cambiarFinca, aplicarMaestros, asegurarCliente, asegurarFinca, asegurarProducto,
+    buscarFincaCli, choqueAnios, unirCliente, unirRepetidos, cambiarFinca, aplicarMaestros, asegurarCliente, asegurarFinca, asegurarProducto,
     importarVisitas, importarGenerador, importarClientes, detectarCopia, tablas,
     aplanar, reconstruir, prepararSellos, virgen, sellar, fusionar, huella,
     TIPOS_TAREA, PRIORIDADES, PRIO_ORDEN, domingoDe, domingoEn, vencida, grupoSemana, ordenarTareas, mesDe, terminarTarea, cerrarSolas, tareasCalendario,

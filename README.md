@@ -163,3 +163,6 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - **Crear el año**: Clientes › Planes (o Cobros) › selector de año › «+ Año nuevo…». Pasan los clientes que siguen de alta, con sus planes y precio.
 - **Ficha del cliente**: «Planes y cobros» tiene selector de año cuando hay más de uno; «Editar» cambia los planes y el precio de ese año (en un año futuro, el precio nuevo va a todos sus meses). Al abrir la ficha desde la lista de Planes o Cobros de un año, se abre en ese año.
 - **Altas**: un cliente que se añade a un año pasa también a los años siguientes que ya tengan tabla (con los mismos planes y precio), salvo que tenga la baja antes. Los cambios de precio no pasan de un año a otro.
+
+## Fichas repetidas al conectar un aparato (2.3.1)
+- Al conectar con la hoja un aparato que ya tenía clientes del maestro, las fichas repetidas se unen al momento (antes salían dobles hasta la siguiente lectura de los maestros). Nada de lo anotado se pierde; dos fichas con planes y cobros en el mismo año no se unen solas.
