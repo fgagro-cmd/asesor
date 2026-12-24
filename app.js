@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.3.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -127,6 +127,7 @@ const reopen = (fn) => { closeSheet(); setTimeout(fn, 40); };
 window.addEventListener('popstate', () => { if (sheetOpen) { sheetOpen = false; sheetFn = null; sheetRoot.innerHTML = ''; } });
 /* Vuelve a pintar la hoja abierta (tras un cambio) conservando el desplazamiento */
 function redrawSheet() {
+  if (!sheetOpen && partida()) { if (!escribiendo()) pintarDetalle(); return; }
   if (!sheetOpen || !sheetFn) return;
   const b = $('.sheet-body', sheetRoot); const y = b ? b.scrollTop : 0;
   sheetFn();
@@ -217,7 +218,7 @@ async function refreshMx({ auto = false, manual = false } = {}) {
     tomarFoto();
     if (manual) toast(res.nuevos ? 'Maestros leídos · ' + plural(res.nuevos, 'cliente nuevo', 'clientes nuevos') + ' de asesoría' : 'Maestros al día');
   } catch (e) { mx.lastError = e.message || String(e); saveMx(); if (manual) toast(mx.lastError, true); }
-  finally { mxRunning = false; renderAll(); redrawSheet(); }
+  finally { mxRunning = false; (partida() ? renderSoon : renderAll)(); redrawSheet(); }
 }
 function mxStatusText() {
   if (!mxOn()) return '';
@@ -278,7 +279,7 @@ async function refreshPlanes({ auto = false, manual = false } = {}) {
     if (res.n) commit((c) => { aplicarEnviados(c, r.enviados || [], r.planes || []); }, { render: false });
     const n = res.n;
     pa = { ...pa, lastFetch: new Date().toISOString(), lastError: '', ultimos: n, parciales: res.parciales.slice(0, 30) }; savePa();
-    if (n) renderAll();
+    if (n) (partida() ? renderSoon : renderAll)();
     if (manual) toast(n ? plural(n, 'mes marcado', 'meses marcados') + ' como enviado' : 'Nada nuevo que marcar');
   } catch (e) { pa = { ...pa, lastError: e.message || String(e) }; savePa(); if (manual) toast(pa.lastError, true); }
   finally { paRunning = false; redrawSheet(); }
@@ -454,7 +455,7 @@ function calStatusText() {
 }
 
 /* ---------- Pestañas ---------- */
-const ui = { tab: 'resumen', cultC: '', cultV: '', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '', pVista: 'activas', cultP: '', sanSeg: 'plagas' };
+const ui = { tab: 'resumen', cultC: '', cultV: '', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '', pVista: 'activas', cultP: '', sanSeg: 'plagas', fSel: '', fSeg: '', fClave: 'hoy' };
 const nomCli = (id) => { const c = AL.cliente(state, id); return c ? c.nombre : '(sin cliente)'; };
 const fincasEst = () => AL.fincasEstado(state, IX, hoy());
 
@@ -510,7 +511,33 @@ function pintarAvisoCopia() {
   };
 }
 
+/* ---------- Ordenador: lista de clientes fija y ficha al lado (2.3.0) ----------
+   Solo con ratón y desde 1100 px, en Clientes › Fichas, Planes y Cobros. En móvil y tablet la ficha sigue siendo una hoja. */
+const mqPartida = window.matchMedia('(min-width: 1100px) and (hover: hover) and (pointer: fine)');
+const partida = () => mqPartida.matches && ui.tab === 'clientes' && ui.cSeg !== 'punt' && state.clientes.length > 0;
+mqPartida.addEventListener('change', () => renderSoon());
+function marcarFicha(ver) {
+  $$('#view .lista [data-ficha]').forEach((b) => {
+    const fila = b.closest('.ccard, .prow, .row') || b, si = b.dataset.ficha === ui.fSel;
+    fila.classList.toggle('sel', si); b.setAttribute('aria-current', si ? 'true' : 'false');
+    if (si && ver) fila.scrollIntoView({ block: 'nearest' });
+  });
+}
+function pintarDetalle(y = null) {
+  const d = $('#view .detalle'); if (!d) return;
+  if (!AL.cliente(state, ui.fSel)) { const b = $('#view .lista [data-ficha]'); ui.fSel = b ? b.dataset.ficha : ''; }
+  const c = AL.cliente(state, ui.fSel);
+  if (!c) { d.innerHTML = '<div class="empty">Elige un cliente de la lista.</div>'; return; }
+  const top = y === null ? d.scrollTop : y;
+  d.innerHTML = `<h2 class="det-nom">${esc(c.nombre)}</h2><div class="det-cuerpo">${fichaHTML(c)}</div>`;
+  wireFicha($('.det-cuerpo', d), c);
+  d.scrollTop = top;
+}
+
 function renderAll() {
+  const P = partida(), l0 = $('#view .lista-sc'), d0 = $('#view .detalle');
+  const antes = { l: l0 ? l0.scrollTop : 0, d: d0 ? d0.scrollTop : 0, seg: ui.fSeg };
+  document.body.classList.toggle('partida', P);
   const enSan = ['plagas', 'trat', 'tiempo'].includes(ui.tab); if (enSan) ui.sanSeg = ui.tab;
   $$('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === (enSan ? 'sanidad' : ui.tab) ? 'page' : 'false'));
   const head = $('#head'), view = $('#view'), fab = $('#fab');
@@ -522,10 +549,22 @@ function renderAll() {
   else if (ui.tab === 'org') { head.innerHTML = headOrg(); view.innerHTML = viewOrg(); $('#fabLabel').textContent = 'Nueva tarea'; }
   else if (ui.tab === 'tiempo') { head.innerHTML = headTiempo(); view.innerHTML = segSanidad() + viewTiempo(); fab.hidden = true; }
   else {
-    head.innerHTML = headClientes(); view.innerHTML = viewClientes();
-    $('#fabLabel').textContent = ui.cSeg === 'fichas' ? 'Cliente' : ui.cSeg === 'punt' ? 'Trabajo puntual' : 'Cliente en ' + ui.year;
+    const nuevo = ui.cSeg === 'fichas' ? 'Cliente' : ui.cSeg === 'punt' ? 'Trabajo puntual' : 'Cliente en ' + ui.year;
+    head.innerHTML = headClientes();
+    view.innerHTML = P ? `<div class="split"><div class="lista"><div class="lista-sc">${viewClientes()}</div><button class="btn primary lista-mas">+ ${esc(nuevo)}</button></div><section class="detalle" aria-label="Ficha del cliente"></section></div>` : viewClientes();
+    $('#fabLabel').textContent = nuevo;
   }
   wireView();
+  if (P) {
+    fab.hidden = true;
+    $('.lista-mas', view).onclick = () => fab.click();
+    // Planes y Cobros: la ficha sigue el año de la lista; en Fichas, el actual
+    const clave = ui.cSeg === 'fichas' ? 'hoy' : String(ui.year);
+    if (clave !== ui.fClave) { ui.fClave = clave; fichaY = clave === 'hoy' ? null : ui.year; }
+    pintarDetalle(antes.d); marcarFicha(false);
+    if (antes.seg === ui.cSeg) $('.lista-sc', view).scrollTop = antes.l; else marcarFicha(true);
+    ui.fSeg = ui.cSeg;
+  }
   if (enSan) wirePlagas($('#view'));
   if (ui.tab === 'resumen') pintarGraficos();
   renderStatus();
@@ -929,6 +968,7 @@ const anioFicha = () => (fichaY && aniosDisponibles().includes(fichaY) ? fichaY 
 function abrirFicha(id, nuevo = true, y = null) {
   if (nuevo) { fichaVerTodo = { vis: false, trat: false }; fichaY = y; }
   const c = AL.cliente(state, id); if (!c) return;
+  if (partida()) { ui.fSel = id; pintarDetalle(0); marcarFicha(true); return; } // ordenador: al lado de la lista
   const draw = () => {
     const cl = AL.cliente(state, id); if (!cl) { closeSheet(); return; }
     const body = $('.sheet-body', sheetRoot);
@@ -997,7 +1037,7 @@ function wireFicha(body, c) {
   on('vistodas', () => { fichaVerTodo.vis = !fichaVerTodo.vis; redrawSheet(); });
   on('trattodos', () => { fichaVerTodo.trat = !fichaVerTodo.trat; redrawSheet(); });
   on('plancob', () => abrirPlanCobro(c.id, anioFicha()));
-  const fY = $('#fY', body); if (fY) fY.onchange = () => { fichaY = Number(fY.value); redrawSheet(); };
+  const fY = $('#fY', body); if (fY) fY.onchange = () => { fichaY = Number(fY.value); fY.blur(); redrawSheet(); };
   on('enlazar', () => abrirEnlazarCliente(c.id));
   on('ases', () => { commit((s) => { const x = AL.cliente(s, c.id); x.ases = !x.ases; if (x.ases) x.punt = false; }); redrawSheet(); toast(AL.cliente(state, c.id).ases ? 'Se muestra en Asesor' : 'Oculto de las listas de Asesor (sus datos se conservan)'); });
   on('puntual', () => abrirPuntualForm(null, { cli: c.id }));

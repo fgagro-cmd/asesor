@@ -13,7 +13,7 @@ Pestañas (desde la 2.0.0, en este orden): Resumen · Clientes · Visitas · Tra
 
 Clientes, fincas y cultivos salen de los **maestros** (Drive › Apps › Maestros). Cada aparato guarda sus datos y funciona sin conexión. Desde la **1.2.0** la hoja **«Asesor»** (Drive › Apps › Asesor) es la copia común de todos tus aparatos: cada cambio se envía solo, cada 3 minutos (y al abrir la app) se recogen los cambios de los otros aparatos, y si un mismo dato se cambia en dos sitios se queda el cambio más reciente. Los borrados también pasan de un aparato a otro. Las fotos se suben a la carpeta «Fotos de visitas» junto a esa hoja.
 
-Pantalla: en el móvil, pestañas abajo; desde 760 px de ancho (tablet y ordenador), pestañas en una columna a la izquierda, listas a lo ancho (a dos columnas desde 1024 px) y la ficha y los formularios en un panel a la derecha (se cierra con Esc).
+Pantalla: en el móvil, pestañas abajo; desde 760 px de ancho (tablet y ordenador), pestañas en una columna a la izquierda, listas a lo ancho (a dos columnas desde 1024 px) y la ficha y los formularios en un panel a la derecha (se cierra con Esc). En el ordenador (ratón y ventana desde 1100 px), en Clientes › Fichas, Planes y Cobros la lista queda fija a la izquierda y la ficha abierta al lado (2.3.0).
 
 El repositorio es público: **no lleva ningún dato de clientes**. Los datos se traen desde las copias de las apps antiguas (⚙ Ajustes → «Traer datos de las apps antiguas»).
 
