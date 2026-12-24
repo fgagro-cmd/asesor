@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.4.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -17,6 +17,7 @@ const uid = (p) => p + '-' + Date.now().toString(36) + Math.random().toString(36
 const N = (s) => MX.norm(s);
 const hoy = () => AL.hoyISO();
 const HOYM = () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() }; };
+const MESP = () => AL.mesPlanes(hoy()); // mes de los planes de abonado: desde el día 20, el siguiente
 const fF = (t) => AL.fmtFecha(t);
 const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 function parseNum(s) {
@@ -259,12 +260,15 @@ function aplicarEnviados(s, lista, planesPa) {
         const hechos = cuenta[`${y}|${m}|${c.mid}`];
         if (!hechos || (r.env[m] || 'N') !== 'N') continue;
         if (hechos.size >= r.planes || (tienePa && hechos.size >= tienePa)) { r.env[m] = 'E'; n++; }
-        else parciales.push({ cli: c.nombre, y: Number(y), m, hechos: hechos.size, total: Math.max(r.planes, tienePa) });
+        else parciales.push({ cid: c.id, cli: c.nombre, y: Number(y), m, hechos: hechos.size, total: Math.max(r.planes, tienePa) });
       }
     }
   }
   return { n, parciales };
 }
+/* Planes ya generados de los clientes a medias en un mes (para contarlos como en la Vista única) */
+const hechosPa = (y, m) => (cid) => { const x = (paOn() && pa.parciales || []).find((p) => p.cid === cid && p.y === y && p.m === m); return x ? x.hechos : 0; };
+const statsPl = (y, m) => AL.statsPlanes(state, y, m, hechosPa(y, m));
 async function refreshPlanes({ auto = false, manual = false } = {}) {
   if (!paOn() || paRunning) return;
   if (!navigator.onLine) { if (manual) toast('Sin conexión', true); return; }
@@ -277,9 +281,9 @@ async function refreshPlanes({ auto = false, manual = false } = {}) {
     // Primero se prueba sobre una copia: solo se guarda (y se sube a la hoja) si hay algo que marcar
     const res = aplicarEnviados(structuredClone(state), r.enviados || [], r.planes || []);
     if (res.n) commit((c) => { aplicarEnviados(c, r.enviados || [], r.planes || []); }, { render: false });
-    const n = res.n;
-    pa = { ...pa, lastFetch: new Date().toISOString(), lastError: '', ultimos: n, parciales: res.parciales.slice(0, 30) }; savePa();
-    if (n) (partida() ? renderSoon : renderAll)();
+    const n = res.n, antesPar = JSON.stringify(pa.parciales);
+    pa = { ...pa, lastFetch: new Date().toISOString(), lastError: '', ultimos: n, parciales: res.parciales.sort((a, b) => b.y - a.y || b.m - a.m).slice(0, 60) }; savePa();
+    if (n || JSON.stringify(pa.parciales) !== antesPar) (partida() ? renderSoon : renderAll)();
     if (manual) toast(n ? plural(n, 'mes marcado', 'meses marcados') + ' como enviado' : 'Nada nuevo que marcar');
   } catch (e) { pa = { ...pa, lastError: e.message || String(e) }; savePa(); if (manual) toast(pa.lastError, true); }
   finally { paRunning = false; redrawSheet(); }
@@ -459,7 +463,7 @@ function calStatusText() {
 }
 
 /* ---------- Pestañas ---------- */
-const ui = { tab: 'resumen', cultC: '', cultV: '', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '', pVista: 'activas', cultP: '', sanSeg: 'plagas', fSel: '', fSeg: '', fClave: 'hoy' };
+const ui = { tab: 'resumen', cultC: '', cultV: '', oCli: 'todos', oTipo: 'Todos', oPrio: 'Todas', oSem: 'todas', vSeg: 'toca', vTodas: false, cSeg: 'fichas', year: HOYM().y, month: HOYM().m, mesTocado: false, cobFiltro: 'todos', punFiltro: 'todos', qT: '', qC: '', qV: '', qP: '', pVista: 'activas', cultP: '', sanSeg: 'plagas', fSel: '', fSeg: '', fClave: 'hoy' };
 const nomCli = (id) => { const c = AL.cliente(state, id); return c ? c.nombre : '(sin cliente)'; };
 const fincasEst = () => AL.fincasEstado(state, IX, hoy());
 
@@ -539,6 +543,7 @@ function pintarDetalle(y = null) {
 }
 
 function renderAll() {
+  mesPorDefecto();
   const P = partida(), l0 = $('#view .lista-sc'), d0 = $('#view .detalle');
   const antes = { l: l0 ? l0.scrollTop : 0, d: d0 ? d0.scrollTop : 0, seg: ui.fSeg };
   document.body.classList.toggle('partida', P);
@@ -680,14 +685,17 @@ function viewTrat() {
 /* ----- Clientes: fichas, planes y cobros ----- */
 function aniosDisponibles() {
   const ys = Object.keys(state.años).map(Number);
-  if (!ys.includes(HOYM().y)) ys.push(HOYM().y);
+  for (const y of [HOYM().y, MESP().y]) if (!ys.includes(y)) ys.push(y);
   return ys.sort((a, b) => a - b);
 }
+/* Mientras no se elija otro mes a mano: en Planes, el mes de los planes (desde el 20, el siguiente); en Cobros, el mes en curso */
+function mesPorDefecto() { if (ui.mesTocado) return; const q = ui.cSeg === 'planes' ? MESP() : HOYM(); ui.year = q.y; ui.month = q.m; }
+const esMesP = (y, m) => { const P = MESP(); return P.y === y && P.m === m; };
 function headClientes() {
   const H = HOYM();
   if (ui.cSeg === 'planes') {
-    const s = AL.statsPlanes(state, ui.year, ui.month);
-    return `<div class="kpis three">${kpi('Clientes', s.clientes)}${kpi('Planes', s.planes)}${kpi('Enviados · ' + AL.MC[ui.month], s.pct == null ? '—' : Math.round(s.pct * 100) + ' %', s.pct != null && s.pct < 1 ? 'warn' : '')}</div>`;
+    const s = statsPl(ui.year, ui.month), enMarcha = MESP().sig && esMesP(ui.year, ui.month);
+    return `<div class="kpis three">${kpi('Clientes', s.clientes)}${kpi('Planes', s.planes)}${kpi('Enviados · ' + AL.MC[ui.month], s.pct == null ? '—' : Math.round(s.pct * 100) + ' %', s.pct != null && s.pct < 1 && !enMarcha ? 'warn' : '')}</div>`;
   }
   if (ui.cSeg === 'cobros') {
     const s = AL.statsCobros(state, ui.year, ui.month, H);
@@ -702,9 +710,11 @@ function headClientes() {
   return `<div class="kpis three">${kpi('Clientes', cs.length)}${kpi('Fincas', fe.length)}${kpi('Toca visitar', fe.filter((x) => x.e.toca).length, fe.some((x) => x.e.toca) ? 'warn' : '')}</div>`;
 }
 function selectorAnio() {
+  const ahora = ui.cSeg === 'planes' ? MESP() : HOYM();
   return `<div class="toolbar"><select id="selYear" style="width:auto;flex:0 0 auto">${aniosDisponibles().map((y) => opt(y, y, y === ui.year)).join('')}<option value="nuevo">+ Año nuevo…</option></select>
-    <div class="chips grow" id="meses">${AL.MC.map((n, i) => `<button class="chip sm ${ui.year === HOYM().y && i === HOYM().m ? 'now' : ''}" data-mes="${i}" aria-pressed="${i === ui.month}">${n}</button>`).join('')}</div></div>`;
+    <div class="chips grow" id="meses">${AL.MC.map((n, i) => `<button class="chip sm ${ui.year === ahora.y && i === ahora.m ? 'now' : ''}" data-mes="${i}" aria-pressed="${i === ui.month}">${n}</button>`).join('')}</div></div>`;
 }
+const avisoAnio = (y) => `<div class="aviso-anio"><div><b>Aún no hay tabla de planes y cobros de ${y}</b><span>Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.</span></div><button class="btn primary sm" data-act="crearanio" data-y="${y}">Crear ${y}</button></div>`;
 function viewClientes() {
   const ini = inicioVacio(); if (ini) return ini;
   const seg = `<div class="seg">${[['fichas', 'Fichas'], ['planes', 'Planes'], ['cobros', 'Cobros'], ['punt', 'Puntuales']].map(([k, t]) => `<button data-cseg="${k}" aria-pressed="${ui.cSeg === k}">${t}</button>`).join('')}</div>`;
@@ -744,9 +754,10 @@ function viewClientes() {
     return html + '</div>';
   }
   if (ui.cSeg === 'planes') {
-    const rows = AL.filasPlanes(state, ui.year, ui.month);
-    return seg + selectorAnio() + `<p class="small" style="margin:0 2px 8px">Toca el estado para cambiarlo · toca el nombre para abrir la ficha</p>` +
-      (rows.length ? `<div class="list">${rows.map((x) => { const st = x.r.env[ui.month] || 'N'; return `<div class="prow"><button class="who" data-ficha="${esc(x.c.id)}"><strong>${esc(x.c.nombre)}</strong><small>${plural(x.r.planes, 'plan', 'planes')}</small></button><button class="estado ${st}" data-env="${esc(x.c.id)}">${AL.ESTADO_TXT[st]}</button></div>`; }).join('')}</div>`
+    const rows = AL.filasPlanes(state, ui.year, ui.month), hechos = hechosPa(ui.year, ui.month);
+    if (!state.años[ui.year]) return seg + selectorAnio() + avisoAnio(ui.year);
+    return seg + selectorAnio() + `<p class="small" style="margin:0 2px 8px">${MESP().sig && esMesP(ui.year, ui.month) ? 'Desde el día 20 sale el mes siguiente · ' : ''}Toca el estado para cambiarlo · toca el nombre para abrir la ficha</p>` +
+      (rows.length ? `<div class="list">${rows.map((x) => { const st = x.r.env[ui.month] || 'N'; return `<div class="prow"><button class="who" data-ficha="${esc(x.c.id)}"><strong>${esc(x.c.nombre)}</strong><small>${plural(x.r.planes, 'plan', 'planes')}${st === 'N' && hechos(x.c.id) ? ' · ' + hechos(x.c.id) + ' ya hechos' : ''}</small></button><button class="estado ${st}" data-env="${esc(x.c.id)}">${AL.ESTADO_TXT[st]}</button></div>`; }).join('')}</div>`
         : '<div class="empty">No hay clientes con planes este mes.</div>');
   }
   const rows = AL.filas(state, ui.year).filter((x) => ui.cobFiltro === 'todos' || (!x.r.cob[ui.month] && AL.enRango(x.c, ui.year, ui.month) && Number(x.r.imp[ui.month]) > 0));
@@ -775,16 +786,16 @@ function wireView() {
   $$('[data-osem]', v).forEach((b) => { b.onclick = () => { ui.oSem = b.dataset.osem; renderAll(); }; });
   $$('[data-trat]', v).forEach((b) => { b.onclick = () => abrirTrat(b.dataset.trat); });
   $$('[data-ficha]', v).forEach((b) => { b.onclick = () => abrirFicha(b.dataset.ficha, true, ui.tab === 'clientes' && (ui.cSeg === 'planes' || ui.cSeg === 'cobros') ? ui.year : null); });
-  $$('[data-cseg]', v).forEach((b) => { b.onclick = () => { ui.cSeg = b.dataset.cseg; renderAll(); }; });
+  $$('[data-cseg]', v).forEach((b) => { b.onclick = () => { if (ui.cSeg !== b.dataset.cseg) ui.mesTocado = false; ui.cSeg = b.dataset.cseg; renderAll(); }; });
   $$('[data-cobf]', v).forEach((b) => { b.onclick = () => { ui.cobFiltro = b.dataset.cobf; renderAll(); }; });
   $$('[data-punf]', v).forEach((b) => { b.onclick = () => { ui.punFiltro = b.dataset.punf; renderAll(); }; });
   wirePuntuales(v);
-  $$('[data-mes]', v).forEach((b) => { b.onclick = () => { ui.month = +b.dataset.mes; renderAll(); }; });
+  $$('[data-mes]', v).forEach((b) => { b.onclick = () => { ui.month = +b.dataset.mes; ui.mesTocado = true; renderAll(); }; });
   $$('[data-act="ajustes"]', v).forEach((b) => { b.onclick = abrirAjustes; });
   $$('[data-act="informes"]', v).forEach((b) => { b.onclick = abrirInformes; });
   const rY = $('#resY', v); if (rY) rY.onchange = () => { const y = Number(rY.value); ui.resY = y === HOYM().y ? null : y; renderAll(); };
   $$('[data-act="crearanio"]', v).forEach((b) => { b.onclick = () => {
-    const y = resumenY().Y;
+    const y = Number(b.dataset.y) || resumenY().Y;
     if (!state.años[y] && confirm('¿Crear la tabla de ' + y + '? Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.')) { commit((c) => { AL.crearAnio(c, y); }); toast('Tabla de ' + y + ' creada'); }
   }; });
   $$('[data-ir]', v).forEach((b) => { b.onclick = () => irA(b.dataset.ir); });
@@ -801,11 +812,11 @@ function wireView() {
   const sy = $('#selYear', v);
   if (sy) sy.onchange = () => {
     if (sy.value === 'nuevo') {
-      const ys = aniosDisponibles(), ny = ys[ys.length - 1] + 1;
+      const ys = aniosDisponibles(), ny = ys.find((y) => !state.años[y]) || ys[ys.length - 1] + 1;
       if (confirm('¿Crear la tabla de ' + ny + '? Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.')) {
-        commit((c) => { AL.crearAnio(c, ny); }, { render: false }); ui.year = ny; ui.month = 0;
+        commit((c) => { AL.crearAnio(c, ny); }, { render: false }); ui.year = ny; ui.month = 0; ui.mesTocado = true;
       }
-    } else { ui.year = +sy.value; ui.month = ui.year === HOYM().y ? HOYM().m : (ui.year < HOYM().y ? 11 : 0); }
+    } else { const q = ui.cSeg === 'planes' ? MESP() : HOYM(); ui.year = +sy.value; ui.month = ui.year === q.y ? q.m : (ui.year < q.y ? 11 : 0); ui.mesTocado = true; }
     renderAll();
   };
   $$('[data-env]', v).forEach((b) => { b.onclick = () => commit((c) => { const r = c.años[ui.year][b.dataset.env]; const cur = r.env[ui.month] || 'N'; r.env[ui.month] = AL.ESTADOS[(AL.ESTADOS.indexOf(cur) + 1) % 3]; }); });
@@ -889,10 +900,11 @@ function filaTarea(t, h = hoy()) {
 }
 
 let ftar = null;
+const mesTareaPlan = () => { const P = MESP(); return AL.ym(P.y, P.m); };
 function abrirTareaForm(orig, pre = {}) {
   const nueva = !orig;
-  ftar = orig ? { ...orig } : { id: null, tipo: pre.tipo || 'Visita', cli: pre.cli || '', fin: pre.fin || '', texto: pre.texto || '', vis: pre.vis || null, mes: pre.mes || mesMas(0), limite: pre.limite || AL.domingoEn(hoy(), 0), prioridad: pre.prioridad || 'Media' };
-  if (!ftar.mes) ftar.mes = mesMas(0);
+  ftar = orig ? { ...orig } : { id: null, tipo: pre.tipo || 'Visita', cli: pre.cli || '', fin: pre.fin || '', texto: pre.texto || '', vis: pre.vis || null, mes: pre.mes || mesTareaPlan(), limite: pre.limite || AL.domingoEn(hoy(), 0), prioridad: pre.prioridad || 'Media' };
+  if (!ftar.mes) ftar.mes = mesTareaPlan();
   const titulo = nueva ? (ftar.tipo === 'Seguimiento' ? 'Planificar seguimiento' : 'Nueva tarea') : 'Tarea';
   openSheet(titulo, '', () => dibujarTareaForm(nueva));
   dibujarTareaForm(nueva);
@@ -2265,18 +2277,19 @@ function planesAnio(y) {
   return { enviados, base, planes, pct: base ? enviados / base : null };
 }
 function datosResumen() {
-  const H = HOYM(), h = hoy(), { Y, M, actual } = resumenY();
+  const H = HOYM(), P = MESP(), h = hoy(), { Y, M, actual } = resumenY();
+  const plMes = actual || Y === P.y; // planes: el mes de los planes (desde el 20, el siguiente), también si es ya del año que viene
   const ev = AL.evolucion(state, Y), ant = AL.evolucion(state, Y - 1);
   const D = AL.deudas(state, h);
   const deuda = D.reduce((a, d) => a + d.total, 0);
   const anio = ev.meses.reduce((a, x) => a + x.total, 0);
   const cobrado = ev.meses.reduce((a, x) => a + x.cobrado, 0);
   const hastaHoy = ev.meses.filter((x) => x.m <= M).reduce((a, x) => a + x.total, 0);
-  return { H, h, Y, M, actual, ev, ant, D, deuda, anio, cobrado, hastaHoy, pl: actual ? AL.statsPlanes(state, Y, H.m) : M < 0 ? { enviados: 0, base: 0, planes: 0, pct: null, futuro: true } : planesAnio(Y), plTxt: actual ? AL.MC[H.m] : String(Y) };
+  return { H, P, plMes, h, Y, M, actual, ev, ant, D, deuda, anio, cobrado, hastaHoy, pl: plMes ? statsPl(P.y, P.m) : M < 0 ? { enviados: 0, base: 0, planes: 0, pct: null, futuro: true } : planesAnio(Y), plTxt: plMes ? AL.MC[P.m] : String(Y), plAviso: !(plMes && P.sig) };
 }
 function headResumen() {
   const r = datosResumen();
-  return `<div class="kpis">${kpi('Asesoría ' + r.Y, eur0(r.anio))}${kpi('Cobrado ' + r.Y, eur0(r.cobrado))}${kpi('Pendiente de cobro', eur0(r.deuda), r.deuda ? 'warn' : '')}${kpi('Planes ' + r.plTxt, r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '')}</div>`;
+  return `<div class="kpis">${kpi('Asesoría ' + r.Y, eur0(r.anio))}${kpi('Cobrado ' + r.Y, eur0(r.cobrado))}${kpi('Pendiente de cobro', eur0(r.deuda), r.deuda ? 'warn' : '')}${kpi('Planes ' + r.plTxt, r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.pct != null && r.pl.pct < 1 && r.plAviso ? 'warn' : '')}</div>`;
 }
 const tile = (ir, titulo, valor, sub = '', cls = '', extra = '') => `<button class="rtile ${cls}" data-ir="${esc(ir)}"><span class="rt-t">${esc(titulo)}</span><strong>${valor}</strong>${sub ? `<span class="rt-s">${sub}</span>` : ''}${extra}</button>`;
 const barra = (p) => `<span class="rt-bar"><i style="width:${Math.max(0, Math.min(100, Math.round(p * 100)))}%"></i></span>`;
@@ -2286,17 +2299,17 @@ function viewResumen() {
   const fe = fincasEst(), toca = fe.filter((x) => x.e.toca).length;
   const segs = AL.seguimientos(state), segV = segs.filter((v) => v.seg && v.seg < h).length;
   const T = state.tareas, tSem = T.filter((t) => t.limite && AL.grupoSemana(t, h) === 0).length, tVen = T.filter((t) => AL.vencida(t, h)).length;
-  const sinEnviar = AL.filasPlanes(state, r.H.y, r.H.m).filter((x) => (x.r.env[r.H.m] || 'N') === 'N').length;
+  const sinEnviar = AL.filasPlanes(state, r.P.y, r.P.m).filter((x) => (x.r.env[r.P.m] || 'N') === 'N').length;
   const fecha = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
   let html = `<div class="res-top"><div class="res-fecha">${esc(fecha.charAt(0).toUpperCase() + fecha.slice(1))}</div><label class="res-anio"><span>Año</span><select id="resY">${aniosDisponibles().slice().reverse().map((y) => opt(y, y, y === r.Y)).join('')}</select></label><button class="btn primary res-inf" data-act="informes">📄 Informes</button></div>`;
   // Año nuevo sin tabla de planes y cobros: se avisa (no se crea sola)
-  if (r.actual && !state.años[r.Y]) html += `<div class="aviso-anio"><div><b>Aún no hay tabla de planes y cobros de ${r.Y}</b><span>Pasan los clientes que siguen de alta, con sus planes y precio; todo queda en «No enviado» y pendiente de cobro.</span></div><button class="btn primary sm" data-act="crearanio">Crear ${r.Y}</button></div>`;
+  if (r.actual) { const falta = [r.Y, r.P.y].find((y) => !state.años[y]); if (falta) html += avisoAnio(falta); }
   // Lo que toca
   html += `<h3 class="rsec">Lo que toca</h3><div class="rtiles">
     ${tile('org', 'Tareas esta semana', tSem, tVen ? `<b class="neg">${plural(tVen, 'vencida', 'vencidas')}</b>` : 'ninguna vencida', tVen ? 'warn' : '')}
     ${tile('visitas:toca', 'Fincas que toca visitar', toca + '<small> / ' + fe.length + '</small>', fe.length ? Math.round((fe.length - toca) / fe.length * 100) + ' % al día' : '', toca ? 'warn' : '')}
     ${tile('visitas:seg', 'Seguimientos', segs.length, segV ? `<b class="neg">${plural(segV, 'vencido', 'vencidos')}</b>` : 'ninguno vencido', segV ? 'warn' : '')}
-    ${tile('clientes:planes', 'Planes sin enviar · ' + AL.MC[r.H.m], sinEnviar, sinEnviar ? plural(sinEnviar, 'cliente', 'clientes') + ' en «No enviado»' : 'todo enviado o no aplica', sinEnviar ? 'warn' : '')}
+    ${tile('clientes:planes', 'Planes sin enviar · ' + AL.MC[r.P.m], state.años[r.P.y] ? sinEnviar : '—', (!state.años[r.P.y] ? 'falta crear la tabla de ' + r.P.y : sinEnviar ? plural(sinEnviar, 'cliente', 'clientes') + ' en «No enviado»' : 'todo enviado o no aplica') + (r.P.sig ? ' · mes que viene' : ''), sinEnviar && !r.P.sig ? 'warn' : '')}
   </div>`;
   const prox = AL.ordenarTareas(T.filter((t) => t.limite && AL.grupoSemana(t, h) <= 0), h);
   html += prox.length ? `<div class="list rlist">${prox.slice(0, 6).map((t) => filaTarea(t, h)).join('')}</div>${prox.length > 6 ? `<button class="rmas" data-ir="org">Ver las ${prox.length} en Organización ›</button>` : ''}` : '<p class="small" style="margin:8px 4px 0">Sin tareas para esta semana.</p>';
@@ -2309,7 +2322,7 @@ function viewResumen() {
   html += `<h3 class="rsec">Dinero y planes${r.actual ? '' : ' · ' + r.Y}</h3><div class="rtiles">
     ${tile('inf:deudas', 'Pendiente de cobro (hoy)', eur0(r.deuda), r.D.length ? plural(r.D.length, 'cliente', 'clientes') + (tP ? ' · ' + eur0(tP) + ' de puntuales' : '') : 'todo cobrado 🎉', r.deuda ? 'warn' : '')}
     ${tile('clientes:cobros', 'Cobrado ' + r.Y, eur0(r.cobrado), cobSub, '', barra(r.hastaHoy ? r.cobrado / r.hastaHoy : 0))}
-    ${tile('clientes:planes', 'Planes enviados · ' + r.plTxt, r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.futuro ? 'el año aún no ha empezado' : r.pl.base ? r.pl.enviados + ' de ' + r.pl.base + ' planes' + (r.actual ? '' : ' en el año') : (r.actual ? 'sin planes este mes' : 'sin planes'), r.pl.pct != null && r.pl.pct < 1 ? 'warn' : '', barra(r.pl.pct || 0))}
+    ${tile('clientes:planes', 'Planes enviados · ' + r.plTxt, r.pl.pct == null ? '—' : Math.round(r.pl.pct * 100) + ' %', r.pl.futuro ? 'el año aún no ha empezado' : r.pl.base ? r.pl.enviados + ' de ' + r.pl.base + ' planes' + (!r.plMes ? ' en el año' : r.P.sig ? ' · mes que viene' : '') : (r.plMes ? 'sin planes en ' + mesNombre(r.P.m) : 'sin planes'), r.pl.pct != null && r.pl.pct < 1 && r.plAviso ? 'warn' : '', barra(r.pl.pct || 0))}
     ${cuarta}
   </div>`;
   // Evolución
@@ -2415,7 +2428,7 @@ function irA(dest) {
   const [tab, sub] = String(dest).split(':');
   if (tab === 'inf') return abrirInforme(sub);
   if (tab === 'visitas') { ui.vSeg = sub || 'toca'; ui.qV = ''; }
-  if (tab === 'clientes') { const R = resumenY(); ui.cSeg = sub || 'fichas'; ui.year = R.Y; ui.month = R.actual ? HOYM().m : R.M < 0 ? 0 : 11; if (sub === 'cobros') ui.cobFiltro = 'pend'; }
+  if (tab === 'clientes') { const R = resumenY(); ui.cSeg = sub || 'fichas'; ui.year = R.Y; ui.month = R.actual ? HOYM().m : R.M < 0 ? 0 : 11; ui.mesTocado = !(R.actual || (sub === 'planes' && R.Y === MESP().y)); if (sub === 'cobros') ui.cobFiltro = 'pend'; }
   if (tab === 'org') { ui.oSem = 'todas'; ui.oCli = 'todos'; ui.oTipo = 'Todos'; ui.oPrio = 'Todas'; }
   ui.tab = tab; renderAll(); window.scrollTo(0, 0);
 }

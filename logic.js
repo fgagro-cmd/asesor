@@ -31,13 +31,21 @@
     return st.clientes.filter((c) => t[c.id]).sort(cmpNombre).map((c) => ({ c, r: t[c.id] }));
   }
   const filasPlanes = (st, y, m) => filas(st, y).filter((x) => x.r.planes > 0 && enRango(x.c, y, m));
-  function statsPlanes(st, y, m) {
+  /* Mes de los planes de abonado (2.4.0): hasta el día 19, el mes en curso; desde el 20, el siguiente (se preparan desde el 20).
+     La misma regla que la Vista única. sig = ya se enseña el mes que viene. */
+  const DIA_PLANES = 20;
+  function mesPlanes(hoy) {
+    const [y, m, d] = String(hoy).split('-').map(Number), sig = d >= DIA_PLANES;
+    return sig ? { y: m === 12 ? y + 1 : y, m: m % 12, sig } : { y, m: m - 1, sig };
+  }
+  /* hechos(cid): planes ya generados de un cliente que aún no está «Enviado» (a medias); suman como en la Vista única */
+  function statsPlanes(st, y, m, hechos) {
     let planes = 0, env = 0, den = 0;
     const L = filasPlanes(st, y, m);
     L.forEach((x) => {
       planes += x.r.planes;
       const s = x.r.env[m];
-      if (s === 'E') { env += x.r.planes; den += x.r.planes; } else if (s === 'N') den += x.r.planes;
+      if (s === 'E') { env += x.r.planes; den += x.r.planes; } else if (s === 'N') { den += x.r.planes; if (hechos) env += Math.min(x.r.planes, hechos(x.c.id) || 0); }
     });
     return { clientes: L.length, planes, enviados: env, base: den, pct: den ? env / den : null };
   }
@@ -851,7 +859,7 @@
 
   const api = {
     hoyISO, diffDias, sumarDias, fmtFecha, fechaDesdeES,
-    MES, MC, ESTADOS, ESTADO_TXT, ym, enRango, filas, filasPlanes, statsPlanes, transcurridos, statsCobros, cambiarPrecio, nuevaFila, altaEnAnio, crearAnio,
+    MES, MC, ESTADOS, ESTADO_TXT, ym, enRango, filas, filasPlanes, mesPlanes, statsPlanes, transcurridos, statsCobros, cambiarPrecio, nuevaFila, altaEnAnio, crearAnio,
     DIAS_DEFECTO, frecuencia, FORM_TYPES, UNIDADES, formInfo, unidad, ordenMezcla, dosisTxt, NIVELES, parsePlagas, textoPlagas,
     vacio, migrar, valido, uniq, limpiar, altaPlaga, altaFen, ordenPlagas,
     cliente, delAsesor, esAsesoria, soloPuntuales, fincaPuntual, TIPOS_PUNTUAL, ICONO_PUNTUAL, conceptoPuntual, statsPuntuales, fincasDe, finca, ultimaVisita, estadoFinca, activo, fincasEstado, seguimientos, recientes,

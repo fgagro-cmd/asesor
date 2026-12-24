@@ -166,3 +166,9 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 
 ## Fichas repetidas al conectar un aparato (2.3.1)
 - Al conectar con la hoja un aparato que ya tenía clientes del maestro, las fichas repetidas se unen al momento (antes salían dobles hasta la siguiente lectura de los maestros). Nada de lo anotado se pierde; dos fichas con planes y cobros en el mismo año no se unen solas.
+
+## Planes del mes siguiente desde el día 20 (2.4.0)
+- Hasta el día 19, los planes de abonado son los del mes en curso; **desde el día 20, los del mes siguiente** (en diciembre, enero del año nuevo). Es la misma regla que la Vista única (`AL.mesPlanes`).
+- Se aplica en Resumen («Planes», «Planes sin enviar» y «Planes enviados»), en Clientes › Planes (mes con el que se abre) y en el mes propuesto al crear una tarea de tipo Plan. Los cobros y la asesoría siguen en el mes en curso.
+- El mes siguiente no sale en ámbar hasta que empieza. Un cliente a medias en Planes de abonado suma los planes que lleva hechos, como en la Vista única.
+- Si aún no existe la tabla del año nuevo, sale el aviso para crearla.
