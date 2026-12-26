@@ -74,12 +74,12 @@ const BG = (() => {
   /* ---------- Piezas ---------- */
   const pill = (p) => (p.estado === 'Vigente' ? '<span class="pill in">Vigente</span>' : `<span class="pill over">CANCELADO${p.cancelacion ? ' el ' + f(p.cancelacion) : ''}</span>`);
   function dosis(a, b, u) {
-    let n = '';
+    let n = '', nota = '';
     const t = a === b || b === 0 ? num(a) : num(a) + ' – ' + num(b);
     if (a === 0 && b === 0) n = 'El Registro trae 0: mira las condiciones';
-    else if (b === 0) n = 'Dosis máxima en el Registro: 0';
+    else if (b === 0) nota = 'El Registro solo da esta cifra';
     else if (a > b) n = 'En el Registro el mínimo es mayor que el máximo';
-    return `<div><small>Dosis</small><b>${esc(t)} ${esc(trim(u) || '(sin unidad)')}</b>${n ? `<em>${n}</em>` : ''}</div>`;
+    return `<div><small>Dosis</small><b>${esc(t)} ${esc(trim(u) || '(sin unidad)')}</b>${n ? `<em>${n}</em>` : ''}${nota ? `<small>${nota}</small>` : ''}</div>`;
   }
   function plazo(z) { const v = trim(z); return `<div><small>Plazo de seguridad</small><b>${v === '' ? vacio : /^\d+$/.test(v) ? v + (v === '1' ? ' día' : ' días') : esc(z)}</b></div>`; }
   function uso(i, x, solo) {

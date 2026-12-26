@@ -191,3 +191,4 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - **Usar en receta** (en la ficha o en un uso concreto): abre un tratamiento nuevo con el producto, el nº de registro y el uso puestos. La dosis la pone el asesor. Los cancelados no tienen ese botón.
 - Usa los mismos datos que ya guardaba la revisión de recetas (`gaia/`): funciona sin conexión y se actualiza con la tarea de los lunes. Código en `buscador-ui.js`.
 - No cambia los datos guardados ni el script de la hoja.
+- 2.6.1: cuando el Registro trae la dosis en la casilla de mínima y un 0 en la de máxima, la ficha dice «El Registro solo da esta cifra».
