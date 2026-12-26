@@ -192,3 +192,4 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - Usa los mismos datos que ya guardaba la revisión de recetas (`gaia/`): funciona sin conexión y se actualiza con la tarea de los lunes. Código en `buscador-ui.js`.
 - No cambia los datos guardados ni el script de la hoja.
 - 2.6.1: cuando el Registro trae la dosis en la casilla de mínima y un 0 en la de máxima, la ficha dice «El Registro solo da esta cifra».
+- 2.6.2: la revisión de recetas mira los 365 días anteriores y no solo el año natural. En enero ya cuenta lo recetado en diciembre (días desde la anterior, nº de aplicaciones y misma materia activa). Si el máximo se pasa solo contando 365 días, avisa para mirar la etiqueta, sin pedir motivo.

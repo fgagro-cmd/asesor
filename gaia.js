@@ -159,12 +159,15 @@ function revisar(x) {
     const cv = x.caldo / x.ha;
     if (cv > 0 && /^l\/ha$/i.test(String(d.uvol || '').trim()) && (d.vmin > 0 || d.vmax > 0) && (cv * TOL < d.vmin || (d.vmax > 0 && cv > d.vmax * TOL))) mete('mira', `Caldo de ${es(cv, 0)} L/ha; el Registro indica ${d.vmax > 0 && d.vmin > 0 && d.vmax !== d.vmin ? `${es(d.vmin, 0)}–${es(d.vmax, 0)}` : es(d.vmax || d.vmin, 0)} L/ha.`);
     // Aplicaciones e intervalo, con lo que hay en este cuaderno
-    const pre = (x.previos || []).filter((y) => y.fecha && (!x.fecha || y.fecha <= x.fecha) && y.fecha.slice(0, 4) === String(x.fecha || x.hoy).slice(0, 4)), mis = pre.filter((y) => sq(y.reg) === sq(p.reg)), na = maxAplic(d.aplic), ni = minInter(d.intervalo), k = mis.length + 1;
-    if (na != null) mete(k > na ? 'mal' : 'ok', x.receta ? `Con esta, ${k} ${k === 1 ? 'receta' : 'recetas'} este año en esta finca y cultivo; máximo ${na} ${na === 1 ? 'aplicación' : 'aplicaciones'}.` : `Aplicación ${k} de ${na} este año en esta finca y cultivo.`);
-    else if (String(d.aplic || '').trim()) mete('mira', `Aplicaciones, según el Registro: ${d.aplic}. Llevas ${k} con esta.`);
+    // Se miran los 365 días anteriores, para no olvidar diciembre al llegar enero. Pasarse del máximo en el año es «mal»; pasarse solo contando 365 días es «mira», porque el máximo puede ir por campaña
+    const ref = String(x.fecha || x.hoy), diasA = (f) => Math.round((new Date(ref) - new Date(f)) / 864e5), delAno = (y) => y.fecha.slice(0, 4) === ref.slice(0, 4);
+    const pre = (x.previos || []).filter((y) => y.fecha && (!x.fecha || y.fecha <= x.fecha) && (delAno(y) || diasA(y.fecha) < 365)), mis = pre.filter((y) => sq(y.reg) === sq(p.reg)), na = maxAplic(d.aplic), ni = minInter(d.intervalo), k = mis.filter(delAno).length + 1, k365 = mis.length + 1;
+    if (na != null && k <= na && k365 > na) mete('mira', `Con esta, ${k365} ${x.receta ? 'recetas' : 'aplicaciones'} en los últimos 365 días en esta finca y cultivo (${k} este año); máximo ${na}. Mira en la etiqueta si el máximo va por año o por campaña.`);
+    else if (na != null) mete(k > na ? 'mal' : 'ok', x.receta ? `Con esta, ${k} ${k === 1 ? 'receta' : 'recetas'} este año en esta finca y cultivo; máximo ${na} ${na === 1 ? 'aplicación' : 'aplicaciones'}.` : `Aplicación ${k} de ${na} este año en esta finca y cultivo.`);
+    else if (String(d.aplic || '').trim()) mete('mira', `Aplicaciones, según el Registro: ${d.aplic}. Llevas ${k} con esta${k365 > k ? ` este año y ${k365} en los últimos 365 días` : ''}.`);
     if (mis.length && x.fecha) { const ult = mis.map((y) => y.fecha).sort().pop(), dd = Math.round((new Date(x.fecha) - new Date(ult)) / 864e5); if (ni) mete(dd < ni ? 'mal' : 'ok', `${dd} días desde la anterior (${f2(ult)}); mínimo ${ni}.`); else if (/\d/.test(d.intervalo || '')) mete('mira', `Intervalo, según el Registro: ${d.intervalo}. Van ${dd} días desde el ${f2(ult)}.`); }
     const ms = p.sustancias.map((s) => sq(s[0])).filter(Boolean), otros = [...new Set(pre.filter((y) => sq(y.reg) !== sq(p.reg) && (producto(y.reg) ? producto(y.reg).sustancias.map((s) => sq(s[0])) : [sq(y.ma)]).some((m) => m && ms.includes(m))).map((y) => `${y.nombre} (${f2(y.fecha)})`))];
-    if (otros.length) mete('mira', `Misma materia activa este año aquí: ${otros.join(', ')}. Mira si cuentan juntas.`);
+    if (otros.length) mete('mira', `Misma materia activa en los últimos 365 días aquí: ${otros.join(', ')}. Mira si cuentan juntas.`);
   } else mete('mira', 'No he podido leer las condiciones y el nº de aplicaciones.');
   // Plazo de seguridad
   const pr = plazoDias(u.plazo), pm = plazoDias(x.plazo);
