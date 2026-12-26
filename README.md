@@ -185,3 +185,9 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - Se aplica en Resumen («Planes», «Planes sin enviar» y «Planes enviados»), en Clientes › Planes (mes con el que se abre) y en el mes propuesto al crear una tarea de tipo Plan. Los cobros y la asesoría siguen en el mes en curso.
 - El mes siguiente no sale en ámbar hasta que empieza. Un cliente a medias en Planes de abonado suma los planes que lleva hechos, como en la Vista única.
 - Si aún no existe la tabla del año nuevo, sale el aviso para crearla.
+
+## Buscador GAIA en Sanidad (2.6.0)
+- **Sanidad › GAIA**: busca en el Registro de Productos Fitosanitarios (MAPA) por nombre, denominación, nº de registro o materia activa, con filtros de cultivo y plaga del mismo uso. La ficha trae dosis, plazo, condiciones, denominaciones, ficha oficial y PDF del Ministerio.
+- **Usar en receta** (en la ficha o en un uso concreto): abre un tratamiento nuevo con el producto, el nº de registro y el uso puestos. La dosis la pone el asesor. Los cancelados no tienen ese botón.
+- Usa los mismos datos que ya guardaba la revisión de recetas (`gaia/`): funciona sin conexión y se actualiza con la tarea de los lunes. Código en `buscador-ui.js`.
+- No cambia los datos guardados ni el script de la hoja.

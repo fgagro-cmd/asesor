@@ -172,5 +172,7 @@ function revisar(x) {
   else if (pr == null) mete(/^(np|no procede)$/i.test(u.plazo) ? 'ok' : 'mira', `Plazo de seguridad, según el Registro: ${u.plazo || 'vacío'}.`);
   return o;
 }
-raiz.GAIA = { cargar, notaDe, listo, meta: () => M, producto, materia, buscar, exacto, usosPara, detalle, revisar, plazoDias, cultivos, sq, f2, topeHa, maxAplic, minInter, unidad, ficha: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/DetalleProducto/${encodeURIComponent(p.id)}`, pdf: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/ExportFichaProductoPdfGet?idProducto=${encodeURIComponent(p.id)}` };
+/* Para el buscador de Asesor: los datos tal cual y la clave con la que se guarda un uso */
+const claveDe = (u) => `${U.cultivos[u[0]][1].trim()} · ${U.plagas[u[1]][1].trim()} (${dosisTxt(u)})`;
+raiz.GAIA = { datos: () => ({ P, U, M }), clave: claveDe, cargar, notaDe, listo, meta: () => M, producto, materia, buscar, exacto, usosPara, detalle, revisar, plazoDias, cultivos, sq, f2, topeHa, maxAplic, minInter, unidad, ficha: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/DetalleProducto/${encodeURIComponent(p.id)}`, pdf: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/ExportFichaProductoPdfGet?idProducto=${encodeURIComponent(p.id)}` };
 })(typeof window !== 'undefined' ? window : globalThis);

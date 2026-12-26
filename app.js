@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -547,7 +547,7 @@ function renderAll() {
   const P = partida(), l0 = $('#view .lista-sc'), d0 = $('#view .detalle');
   const antes = { l: l0 ? l0.scrollTop : 0, d: d0 ? d0.scrollTop : 0, seg: ui.fSeg };
   document.body.classList.toggle('partida', P);
-  const enSan = ['plagas', 'trat', 'tiempo'].includes(ui.tab); if (enSan) ui.sanSeg = ui.tab;
+  const enSan = ['plagas', 'trat', 'tiempo', 'gaia'].includes(ui.tab); if (enSan) ui.sanSeg = ui.tab;
   $$('.tab').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === (enSan ? 'sanidad' : ui.tab) ? 'page' : 'false'));
   const head = $('#head'), view = $('#view'), fab = $('#fab');
   fab.hidden = false;
@@ -557,6 +557,7 @@ function renderAll() {
   else if (ui.tab === 'trat') { head.innerHTML = headTrat(); view.innerHTML = segSanidad() + viewTrat(); $('#fabLabel').textContent = 'Nuevo tratamiento'; }
   else if (ui.tab === 'org') { head.innerHTML = headOrg(); view.innerHTML = viewOrg(); $('#fabLabel').textContent = 'Nueva tarea'; }
   else if (ui.tab === 'tiempo') { head.innerHTML = headTiempo(); view.innerHTML = segSanidad() + viewTiempo(); fab.hidden = true; }
+  else if (ui.tab === 'gaia') { head.innerHTML = BG.head(); view.innerHTML = segSanidad() + BG.view(); fab.hidden = true; }
   else {
     const nuevo = ui.cSeg === 'fichas' ? 'Cliente' : ui.cSeg === 'punt' ? 'Trabajo puntual' : 'Cliente en ' + ui.year;
     head.innerHTML = headClientes();
@@ -575,6 +576,7 @@ function renderAll() {
     ui.fSeg = ui.cSeg;
   }
   if (enSan) wirePlagas($('#view'));
+  if (ui.tab === 'gaia') BG.wire($('#view'));
   if (ui.tab === 'resumen') pintarGraficos();
   renderStatus();
   const nToca = fincasEst().filter((x) => x.e.toca).length, nSeg = AL.seguimientos(state).filter((v) => v.seg && v.seg < hoy()).length;

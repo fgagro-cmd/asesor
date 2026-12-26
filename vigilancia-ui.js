@@ -6,8 +6,8 @@ const ETQ_VG = { empieza: 'empieza', activo: 'sigue', prepara: 'prepara' };
 const antTxt = (a) => 'Ya salió el ' + fF(a.fecha) + ' (' + a.nombre + ', ' + a.nivel + ')';
 
 /* ----- Pestaña Sanidad › Plagas (2.2.0) ----- */
-const SAN = [['plagas', 'Plagas'], ['trat', 'Tratamientos'], ['tiempo', 'Tiempo']];
-const segSanidad = () => `<div class="seg">${SAN.map(([k, t]) => `<button data-sseg="${k}" aria-pressed="${ui.tab === k}">${t}</button>`).join('')}</div>`;
+const SAN = [['plagas', 'Plagas'], ['trat', 'Tratamientos'], ['tiempo', 'Tiempo'], ['gaia', 'GAIA']];
+const segSanidad = () => `<div class="seg san">${SAN.map(([k, t]) => `<button data-sseg="${k}" aria-pressed="${ui.tab === k}">${t}</button>`).join('')}</div>`;
 const LETRAS_VG = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 /* Fincas y reglas según el cultivo elegido */
 function datosPlagas() {
