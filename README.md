@@ -31,12 +31,25 @@ Para que la hoja «Asesor» tenga la pestaña **Vigilancia**, hay que pegar de n
 
 Los meses de inicio son una propuesta; los umbrales llevan su fuente y en olivo están pendientes de contrastar.
 
+## Nº de registro y revisión con el Registro del MAPA (2.5.0)
+
+- Al elegir un producto en una receta, la app pone su **nº de registro** y su materia activa. Si el nombre es una materia activa o hay varios, se elige una vez y se recuerda en el catálogo (en todos los aparatos). Los que no son fitosanitarios se marcan una vez.
+- Se elige el **uso autorizado** (cultivo y plaga) y se comparan dosis, plazo de seguridad y nº de recetas del año en esa finca y cultivo. Como la dosis va por 1000 L, con los topes por hectárea se dice hasta cuántos L de caldo/ha se puede llegar.
+- Si algo no cuadra, avisa y pide el **motivo** para guardar. El plazo de seguridad se rellena solo si está vacío.
+- El nº de registro sale en la **imagen**, en el texto para WhatsApp, en los informes y en el Excel. La revisión y el motivo no salen en la imagen: están en el detalle de la receta.
+- En la hoja «Asesor» › Tratamientos hay 5 columnas nuevas **después** de «ID tratamiento» (Nº registro, Materia activa, Uso autorizado, Revisión con el Registro, Motivo si no cuadra). No hay que tocar el script.
+- Las recetas anteriores a la 2.5.0 no cambian mientras no se editen.
+- Datos: carpeta `gaia/` (públicos, del Registro de Productos Fitosanitarios). `actual.json` dice qué fichero vale; cada aparato lo baja una vez (unos 1,4 MB) y funciona sin conexión. Los renueva la tarea de los lunes con `python3 -I gaia/empaquetar.py CARPETA_DATOS`; no hace falta subir la versión de la app.
+
+La app no recomienda productos: compara lo escrito con el Registro. Comprueba siempre la ficha y la etiqueta.
+
 ## Archivos
 
 | Archivo | Para qué |
 |---|---|
 | `index.html`, `style.css`, `app.js` | La app |
 | `logic.js` | Cálculos (visitas, planes y cobros, importación, tablas de la hoja, fusión entre aparatos) |
+| `gaia.js`, `registro-ui.js` | Registro del MAPA (2.5.0): motor de consulta y revisión, y su parte en las recetas |
 | `informes.js` | Informes en PDF y Excel (2.0.0): clientes por cultivo, visitas, tratamientos, deudas, extracto de deuda y resumen anual de un cliente |
 | `tiempo.js` | Tiempo para tratamientos (1.6.0): lee la previsión de AEMET y aplica los umbrales de la guía |
 | `vigilancia.js`, `vigilancia-ui.js` | Protocolo de vigilancia de plagas y sus pantallas |

@@ -800,7 +800,7 @@
       prods.forEach((p, i) => {
         const pc = st.productos.find((x) => norm(x.nombre) === norm(p.nombre));
         const n = Number(String(p.dv || '').replace(',', '.'));
-        tra.push([...base, i + 1, p.nombre, pc && pc.mid ? pc.mid : '', formInfo(p.tipo).label, String(p.dv || '').trim() === '' ? '' : (isFinite(n) ? n : p.dv), unidad(p.du), ...cola]);
+        tra.push([...base, i + 1, p.nombre, pc && pc.mid ? pc.mid : '', formInfo(p.tipo).label, String(p.dv || '').trim() === '' ? '' : (isFinite(n) ? n : p.dv), unidad(p.du), ...cola, p.reg || '', p.ma || '', p.uso || '', p.rev || '', p.mot || '']);
       });
     }
     const pla = [], cob = [];
@@ -840,7 +840,7 @@
     return [
       { nombre: 'Clientes', cabecera: ['Cliente', 'ID cliente', 'Fincas', 'Fincas que toca visitar', 'Última visita', 'Finca última visita', 'Tratamientos', 'Planes ' + y0, 'Precio/mes (€)', 'Cobrado ' + y0 + ' (€)', 'Pendiente ' + y0 + ' (€)', 'Primer mes', 'Baja (último mes)', 'Fincas puntuales (ID)', 'Fincas puntuales'], filas: cli, fechas: [4], formatos: [null, null, '0', '0', F, null, '0', '0', EUR, EUR, EUR, null, null, null, null] },
       { nombre: 'Visitas', cabecera: ['Fecha', 'Cliente', 'ID cliente', 'Finca', 'ID finca', 'Cultivo', 'Estado fenológico', 'Plagas y enfermedades', 'Observaciones', 'Acción pendiente', 'Seguimiento', 'Hecho', 'Fotos', 'ID visita'], filas: vis, fechas: [0, 10], formatos: [F, null, null, null, null, null, null, null, null, null, F, null, null, null] },
-      { nombre: 'Tratamientos', cabecera: ['Fecha', 'Cliente', 'ID cliente', 'Finca', 'Cultivo', 'Problema', 'Plazo de seguridad', 'Nº mezcla', 'Producto', 'ID producto', 'Formulación', 'Dosis /1000 L', 'Unidad', 'Condiciones de aplicación', 'Observaciones', 'ID tratamiento'], filas: tra, fechas: [0], formatos: [F, null, null, null, null, null, null, '0', null, null, null, '#,##0.###', null, null, null, null] },
+      { nombre: 'Tratamientos', cabecera: ['Fecha', 'Cliente', 'ID cliente', 'Finca', 'Cultivo', 'Problema', 'Plazo de seguridad', 'Nº mezcla', 'Producto', 'ID producto', 'Formulación', 'Dosis /1000 L', 'Unidad', 'Condiciones de aplicación', 'Observaciones', 'ID tratamiento', 'Nº registro', 'Materia activa', 'Uso autorizado', 'Revisión con el Registro', 'Motivo si no cuadra'], filas: tra, fechas: [0], formatos: [F, null, null, null, null, null, null, '0', null, null, null, '#,##0.###', null, null, null, null, null, null, null, null, null] },
       { nombre: 'Planes', cabecera: ['Año', 'Cliente', 'ID cliente', 'Planes', ...MC], filas: pla, fechas: [], formatos: ['0', null, null, '0'] },
       { nombre: 'Cobros', cabecera: ['Año', 'Cliente', 'ID cliente', 'Mes', 'Importe (€)', 'Cobrado', 'Precio/mes (€)', 'Concepto'], filas: cob, fechas: [], formatos: ['0', null, null, null, EUR, null, EUR, null] },
       { nombre: 'Trabajos puntuales', cabecera: ['Fecha', 'Cliente', 'ID cliente', 'Finca', 'ID finca', 'Tipo', 'Descripción', 'Importe (€)', 'Cobrado', 'Fecha de cobro', 'ID trabajo'], filas: pnt, fechas: [0, 9], formatos: [F, null, null, null, null, null, null, EUR, null, F, null] },

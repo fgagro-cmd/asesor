@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1593,8 +1593,10 @@ function dibujarTratForm() {
     <label class="fld"><span>Plaga / enfermedad / problema</span><input type="text" id="tfProb" list="dlPlagas" autocomplete="off" placeholder="Ej. Araña roja" value="${esc(ft.problema)}"></label>
     <datalist id="dlPlagas">${state.plagas.map((p) => `<option value="${esc(p.nombre)}">`).join('')}</datalist>
     <label class="fld"><span>Plazo de seguridad</span><input type="text" id="tfPlazo" autocomplete="off" placeholder="Ej. 15 días" value="${esc(ft.plazo)}"></label>
+    <p class="hint" id="tfPlazoH" hidden>Según el Registro: el más largo de los productos. Puedes cambiarlo.</p>
     <h3>Productos · dosis /1000 L de caldo</h3>
     <div id="tfProds">${ft.prods.map((p, i) => filaProd(p, i)).join('')}</div>
+    <p class="small" id="tfRegF" style="margin:0 2px 10px"></p>
     <div class="actions" style="margin-bottom:14px"><button class="btn" id="tfAddP">+ Añadir producto</button></div>
     <label class="fld"><span>Condiciones de aplicación</span><textarea class="inp" id="tfCond" placeholder="Ej. Aplicar con temperaturas suaves, evitar horas centrales y viento de más de 15 km/h">${esc(ft.cond)}</textarea></label>
     <label class="fld"><span>Observaciones</span><textarea class="inp" id="tfObs" placeholder="Notas para el cliente">${esc(ft.obs)}</textarea></label>
@@ -1614,7 +1616,7 @@ function filaProd(p, i) {
   return `<div class="prod" data-i="${i}"><div class="l1"><span class="num">${i + 1}</span><select data-ps="${i}"><option value="">Elige producto…</option>${cat.map((x) => opt(x.nombre, x.nombre, x.nombre === sel)).join('')}${opt('__nuevo', '+ Producto nuevo…', sel === '__nuevo')}</select><button class="quitar" data-pq="${i}" aria-label="Quitar">×</button></div>
     ${nuevo ? `<input type="text" data-pn="${i}" autocomplete="off" placeholder="Nombre comercial del producto nuevo" value="${esc(p.nombre)}">` : ''}
     <div class="l2"><select data-pt="${i}">${AL.FORM_TYPES.map((t) => opt(t.v, t.label, t.v === p.tipo)).join('')}</select>
-    <input type="text" inputmode="decimal" data-pd="${i}" placeholder="Dosis" value="${esc(p.dv)}"><select data-pu="${i}">${AL.UNIDADES.map((u) => opt(u, u, u === AL.unidad(p.du))).join('')}</select></div></div>`;
+    <input type="text" inputmode="decimal" data-pd="${i}" placeholder="Dosis" value="${esc(p.dv)}"><select data-pu="${i}">${AL.UNIDADES.map((u) => opt(u, u, u === AL.unidad(p.du))).join('')}</select></div>${RG.zonas(p, i)}</div>`;
 }
 function leerTratForm(body) {
   ft.fecha = $('#tfFecha', body).value; ft.cultivo = $('#tfCult', body).value; ft.problema = $('#tfProb', body).value; ft.plazo = $('#tfPlazo', body).value;
@@ -1624,7 +1626,10 @@ function leerTratForm(body) {
   ft.prods = ft.prods.map((p, i) => {
     const s = $(`[data-ps="${i}"]`, body).value, inp = $(`[data-pn="${i}"]`, body);
     const nuevo = s === '__nuevo';
-    return { nombre: nuevo ? (inp ? inp.value.trim() : '') : s, nuevo, tipo: $(`[data-pt="${i}"]`, body).value, dv: $(`[data-pd="${i}"]`, body).value.trim(), du: $(`[data-pu="${i}"]`, body).value };
+    const nombre = nuevo ? (inp ? inp.value.trim() : '') : s, mot = $(`[data-rm="${i}"]`, body);
+    // Si sigue siendo el mismo producto, se conserva lo elegido del Registro
+    const reg = N(nombre) === N(p.nombre) ? { reg: p.reg, ma: p.ma, com: p.com, uso: p.uso, usoMan: p.usoMan, no: p.no, busca: p.busca, q: p.q, mal: p.mal, mot: mot ? mot.value : p.mot } : {};
+    return { ...reg, nombre, nuevo, tipo: $(`[data-pt="${i}"]`, body).value, dv: $(`[data-pd="${i}"]`, body).value.trim(), du: $(`[data-pu="${i}"]`, body).value };
   });
 }
 function wireTratForm(body) {
@@ -1664,11 +1669,16 @@ function wireTratForm(body) {
   $('#tfPlG', body).onclick = () => {
     leerTratForm(body);
     const nombre = $('#tfPlN', body).value.trim(); if (!nombre) return toast('Escribe un nombre para la plantilla', true);
-    const e = { nombre, cultivo: ft.cultivo.trim(), problema: ft.problema.trim(), plazo: ft.plazo.trim(), cond: ft.cond.trim(), obs: ft.obs.trim(), prods: ft.prods.filter((p) => p.nombre).map((p) => ({ nombre: p.nombre, tipo: p.tipo, dv: p.dv, du: AL.unidad(p.du) })) };
+    const e = { nombre, cultivo: ft.cultivo.trim(), problema: ft.problema.trim(), plazo: ft.plazo.trim(), cond: ft.cond.trim(), obs: ft.obs.trim(), prods: ft.prods.filter((p) => p.nombre).map((p) => ({ nombre: p.nombre, tipo: p.tipo, dv: p.dv, du: AL.unidad(p.du), ...(p.reg ? { reg: p.reg } : {}), ...(p.uso ? { uso: p.uso } : {}) })) };
     commit((s) => { const i = s.plantillas.findIndex((p) => N(p.nombre) === N(nombre)); if (i > -1) s.plantillas[i] = e; else s.plantillas.push(e); }, { render: false });
     renderAll(); toast('Plantilla guardada');
   };
-  $('#tfG', body).onclick = () => { leerTratForm(body); guardarTrat(); };
+  $('#tfG', body).onclick = async (e) => {
+    const b = e.currentTarget; leerTratForm(body); if (!tratCompleto()) return;
+    b.disabled = true;
+    try { if (await RG.lista(body)) guardarTrat(); } finally { b.disabled = false; }
+  };
+  RG.conectar(body);
 }
 /* Tratamiento a partir del formulario (sin guardar): para la vista previa */
 function tratDesdeForm(s) {
@@ -1676,21 +1686,27 @@ function tratDesdeForm(s) {
   const f = ft.fin && ft.fin !== '__otra' ? AL.finca(s, IX, ft.fin) : null;
   return { id: ft.id, fecha: ft.fecha, cli: c ? c.id : null, cliNomTmp: c ? c.nombre : (ft.cli === '__nuevo' ? ft.cliNuevo : (ft.cli.startsWith('mx:') && IX && IX.cli.get(ft.cli.slice(3)) ? IX.cli.get(ft.cli.slice(3)).nombre : '')),
     fin: f ? f.id : null, finNom: f ? f.nombre : ft.finTxt.trim(), cultivo: ft.cultivo.trim(), problema: ft.problema.trim(), plazo: ft.plazo.trim(),
-    prods: ft.prods.filter((p) => p.nombre).map((p) => ({ nombre: p.nombre, tipo: p.tipo, dv: p.dv, du: AL.unidad(p.du) })), cond: ft.cond.trim(), obs: ft.obs.trim() };
+    prods: ft.prods.filter((p) => p.nombre).map((p) => ({ nombre: p.nombre, tipo: p.tipo, dv: p.dv, du: AL.unidad(p.du), ...RG.extra(p) })), cond: ft.cond.trim(), obs: ft.obs.trim() };
+}
+function tratCompleto() {
+  const no = (m) => { toast(m, true); return false; };
+  if (!ft.cli) return no('Elige el cliente');
+  if (ft.cli === '__nuevo' && !ft.cliNuevo.trim()) return no('Escribe el nombre del cliente nuevo');
+  if (!ft.prods.some((p) => p.nombre)) return no('Añade al menos un producto');
+  if (ft.prods.some((p) => p.nombre && p.dv && !isFinite(parseNum(p.dv)))) return no('Revisa las dosis: deben ser números (ej. 12,5)');
+  return true;
 }
 function guardarTrat() {
-  if (!ft.cli) return toast('Elige el cliente', true);
-  if (ft.cli === '__nuevo' && !ft.cliNuevo.trim()) return toast('Escribe el nombre del cliente nuevo', true);
-  if (!ft.prods.some((p) => p.nombre)) return toast('Añade al menos un producto', true);
-  if (ft.prods.some((p) => p.nombre && p.dv && !isFinite(parseNum(p.dv)))) return toast('Revisa las dosis: deben ser números (ej. 12,5)', true);
+  if (!tratCompleto()) return;
+  const extras = ft.prods.filter((p) => p.nombre).map((p) => RG.extra(p));
   const id = ft.id || uid('t');
   const ok = commit((s) => {
     const cli = resolverCliente(s, ft.cli, ft.cliNuevo);
     let fin = ft.fin && ft.fin !== '__otra' ? ft.fin : null, finNom = '';
     if (ft.fin === '__otra' && ft.finTxt.trim()) { fin = AL.buscarFincaCli(s, IX, cli, ft.finTxt); finNom = ft.finTxt.trim(); }
     const f = fin ? AL.finca(s, IX, fin) : null;
-    const prods = ft.prods.filter((p) => p.nombre).map((p) => ({ nombre: p.nombre, tipo: p.tipo, dv: p.dv, du: AL.unidad(p.du) }));
-    for (const p of prods) { const pc = AL.asegurarProducto(s, IX, p.nombre, p.tipo, uid); if (pc) pc.tipo = p.tipo; }
+    const prods = ft.prods.filter((p) => p.nombre).map((p, i) => ({ nombre: p.nombre, tipo: p.tipo, dv: p.dv, du: AL.unidad(p.du), ...extras[i] }));
+    ft.prods.filter((p) => p.nombre).forEach((p, i) => { const pc = AL.asegurarProducto(s, IX, p.nombre, p.tipo, uid); if (pc) { pc.tipo = p.tipo; RG.recordar(pc, p, extras[i]); } });
     const t = { id, fecha: ft.fecha || hoy(), cli, fin: f ? f.id : null, finNom: f ? f.nombre : finNom, cultivo: ft.cultivo.trim(), problema: ft.problema.trim(), plazo: ft.plazo.trim(), prods, cond: ft.cond.trim(), obs: ft.obs.trim(), ts: Date.now() };
     const i = s.trat.findIndex((x) => x.id === id);
     if (i > -1) { t.ts = s.trat[i].ts; t.origen = s.trat[i].origen; s.trat[i] = t; } else s.trat.push(t);
@@ -1713,8 +1729,8 @@ function cardHTML(t) {
   const meta = mr('Cliente', cli) + mr('Finca / parcela', t.finNom) + mr('Cultivo', t.cultivo) + mr('Problema', t.problema);
   return `<div class="tcard"><div class="ch"><div>${marca ? `<div class="marca">${esc(marca)}</div>` : ''}<div class="tipo">Recomendación de tratamiento</div></div><div class="fecha">${fF(t.fecha)}</div></div>
     ${meta ? `<div class="meta">${meta}</div>` : ''}
-    ${prods.length ? `<div class="st">Orden de mezclado — dosis /1000 L de caldo</div><div class="mix">${prods.map((p, i) => `<div class="mi"><div class="mn">${i + 1}</div><div class="mname">${esc(p.nombre)}</div><div class="mb">${AL.formInfo(p.tipo).badge}</div><div class="md">${esc(AL.dosisTxt(p))}</div></div>`).join('')}</div>
-      <div class="note">Orden orientativo según tipo de formulación · verifica compatibilidad de etiqueta antes de mezclar.</div>` : ''}
+    ${prods.length ? `<div class="st">Orden de mezclado — dosis /1000 L de caldo</div><div class="mix">${prods.map((p, i) => `<div class="mi"><div class="mn">${i + 1}</div><div class="mname">${esc(p.nombre)}${p.reg ? `<div class="mreg">${esc(RG.pie(p))}</div>` : ''}</div><div class="mb">${AL.formInfo(p.tipo).badge}</div><div class="md">${esc(AL.dosisTxt(p))}</div></div>`).join('')}</div>
+      <div class="note">Orden orientativo según tipo de formulación · verifica compatibilidad de etiqueta antes de mezclar.${prods.some((p) => p.reg) ? ' Nº de registro: Registro de Productos Fitosanitarios (MAPA).' : ''}</div>` : ''}
     ${t.plazo ? `<div class="plazo">Plazo de seguridad: ${esc(t.plazo)}</div>` : ''}
     ${t.cond ? `<div class="st">Condiciones de aplicación</div><div class="bx">${esc(t.cond)}</div>` : ''}
     ${t.obs ? `<div class="st">Observaciones</div><div class="bx obs">${esc(t.obs)}</div>` : ''}
@@ -1729,7 +1745,7 @@ function textoWhatsapp(t) {
   if (t.cultivo) L.push('Cultivo: ' + t.cultivo);
   if (t.problema) L.push('Problema: ' + t.problema);
   const prods = AL.ordenMezcla(t.prods);
-  if (prods.length) { L.push('', '*Orden de mezclado — dosis /1000 L de caldo:*'); prods.forEach((p, i) => L.push(`${i + 1}. ${p.nombre} — ${AL.dosisTxt(p)}`)); }
+  if (prods.length) { L.push('', '*Orden de mezclado — dosis /1000 L de caldo:*'); prods.forEach((p, i) => L.push(`${i + 1}. ${p.nombre} — ${AL.dosisTxt(p)}${p.reg ? ` (${p.com ? p.com + ', ' : ''}nº registro ${p.reg})` : ''}`)); }
   if (t.plazo) L.push('', '⏳ Plazo de seguridad: ' + t.plazo);
   if (t.cond) L.push('', '*Condiciones de aplicación:*\n' + t.cond);
   if (t.obs) L.push('', '*Observaciones:*\n' + t.obs);
@@ -1759,7 +1775,7 @@ async function abrirTrat(id, conImagen = false) {
       : `${cardHTML(x)}<div class="actions"><button class="btn primary" id="tdI">Crear imagen para WhatsApp</button></div>`}
       <div class="actions two" style="margin-top:8px"><button class="btn" id="tdC">Copiar texto</button><button class="btn" id="tdDu">Duplicar</button></div>
       <div class="actions two"><button class="btn" id="tdE">Editar</button><button class="btn" id="tdF">Ficha del cliente</button></div>
-      <div class="actions"><button class="btn danger" id="tdB">Borrar tratamiento</button></div>`;
+      <div class="actions"><button class="btn danger" id="tdB">Borrar tratamiento</button></div>${RG.bloque(x)}`;
     const gen = $('#tdI', body);
     if (gen) gen.onclick = async () => {
       gen.disabled = true; gen.textContent = 'Creando imagen…';
@@ -1813,7 +1829,7 @@ function abrirProductos() {
     const body = $('.sheet-body', sheetRoot);
     const L = state.productos.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     body.innerHTML = `<p class="small" style="margin-top:0">Tus productos para las recomendaciones, con su formulación (para el orden de mezcla). Cada uno queda ligado a su ficha del maestro de productos cuando existe; si no está allí, no pasa nada.</p>
-      ${L.length ? `<div class="list compact">${L.map((p) => `<button class="mini" data-pe="${esc(p.id)}"><div><div class="name">${esc(p.nombre)}</div><div class="sub">${esc(AL.formInfo(p.tipo).label)}</div></div><div class="side">${p.mid ? esc(p.mid) : 'sin enlazar'}</div></button>`).join('')}</div>` : '<div class="empty">Aún no hay productos. Se añaden solos al guardar tratamientos.</div>'}`;
+      ${L.length ? `<div class="list compact">${L.map((p) => `<button class="mini" data-pe="${esc(p.id)}"><div><div class="name">${esc(p.nombre)}</div><div class="sub">${esc(AL.formInfo(p.tipo).label)}${p.reg ? ' · ' + (p.reg === 'no' ? 'no es fitosanitario' : esc(p.reg)) : ''}</div></div><div class="side">${p.mid ? esc(p.mid) : 'sin enlazar'}</div></button>`).join('')}</div>` : '<div class="empty">Aún no hay productos. Se añaden solos al guardar tratamientos.</div>'}`;
     $$('[data-pe]', body).forEach((b) => { b.onclick = () => reopen(() => editarProducto(b.dataset.pe)); });
   };
   openSheet('Productos de tratamiento', '', draw); draw();
@@ -1824,13 +1840,20 @@ function editarProducto(id) {
   const body = openSheet('Producto', `
     <label class="fld"><span>Nombre</span><input type="text" id="peN" value="${esc(p.nombre)}" autocomplete="off"></label>
     <label class="fld"><span>Formulación</span><select id="peT">${AL.FORM_TYPES.map((t) => opt(t.v, t.label, t.v === p.tipo)).join('')}</select></label>
+    <label class="fld"><span>Nº de registro (vacío: se busca solo · «no»: no es fitosanitario)</span><input type="text" id="peR" value="${esc(p.reg || '')}" autocomplete="off" placeholder="Ej. ES-00750"></label>
     <label class="fld"><span>Ficha del maestro de productos</span><select id="peM"><option value="">(sin enlazar)</option>${prods.map((m) => opt(m.id, m.nombre + ' · ' + m.id + (m.categoria ? ' · ' + m.categoria : ''), m.id === p.mid)).join('')}</select></label>
     <p class="hint">${IX ? 'Los tratamientos ya guardados mantienen el nombre con que se hicieron.' : 'Conecta los maestros para poder enlazarlo.'}</p>
     <div class="actions"><button class="btn primary" id="peG">Guardar</button><button class="btn danger" id="peB">Quitar del catálogo</button></div>`);
-  $('#peG', body).onclick = () => {
+  $('#peG', body).onclick = async () => {
     const nombre = $('#peN', body).value.trim(); if (!nombre) return toast('Falta el nombre', true);
+    let reg = $('#peR', body).value.trim(), ma = p.ma || '';
+    if (N(reg) === 'no') { reg = 'no'; ma = ''; }
+    else if (reg !== (p.reg || '')) {
+      ma = '';
+      if (reg) { if (!(await RG.asegurar())) return toast('Hace falta conexión para comprobar el nº de registro', true); const g = GAIA.producto(reg) || GAIA.producto('ES-' + reg.padStart(5, '0')); if (!g) return toast('Ese nº no está en el Registro', true); reg = g.reg; }
+    }
     if (state.productos.some((x) => x.id !== id && N(x.nombre) === N(nombre))) return toast('Ya hay un producto con ese nombre', true);
-    commit((s) => { const x = s.productos.find((y) => y.id === id); x.nombre = nombre; x.tipo = $('#peT', body).value; x.mid = $('#peM', body).value || null; });
+    commit((s) => { const x = s.productos.find((y) => y.id === id); x.nombre = nombre; x.tipo = $('#peT', body).value; x.mid = $('#peM', body).value || null; if (reg) x.reg = reg; else delete x.reg; if (reg && ma) x.ma = ma; else delete x.ma; if (reg !== p.reg) delete x.com; });
     toast('Producto guardado'); reopen(abrirProductos);
   };
   armDelete($('#peB', body), () => { commit((s) => { s.productos = s.productos.filter((y) => y.id !== id); }); toast('Quitado del catálogo'); reopen(abrirProductos); }, 'Quitar del catálogo');
@@ -1842,7 +1865,7 @@ async function exportarExcel(items, etiqueta) {
   try {
     await cargarScript('vendor/xlsx.mini.min.js');
     const serial = (f) => { if (!f) return ''; const [y, m, d] = f.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 86400000) + 25569; };
-    const cab = ['Fecha', 'Cliente', 'Finca', 'Cultivo', 'Problema', 'Plazo de seguridad', 'Nº mezcla', 'Producto', 'Formulación', 'Dosis /1000 L', 'Unidad', 'Condiciones de aplicación', 'Observaciones'];
+    const cab = ['Fecha', 'Cliente', 'Finca', 'Cultivo', 'Problema', 'Plazo de seguridad', 'Nº mezcla', 'Producto', 'Formulación', 'Dosis /1000 L', 'Unidad', 'Condiciones de aplicación', 'Observaciones', 'Nº registro', 'Materia activa'];
     const filas = [cab];
     const orden = items.slice().sort((a, b) => nomCli(a.cli).localeCompare(nomCli(b.cli), 'es') || (b.fecha || '').localeCompare(a.fecha || ''));
     for (const t of orden) {
@@ -1850,11 +1873,11 @@ async function exportarExcel(items, etiqueta) {
       const cola = [t.cond || '', t.obs || ''];
       const prods = AL.ordenMezcla(t.prods);
       if (!prods.length) filas.push([...base, '', '', '', '', '', ...cola]);
-      prods.forEach((p, i) => { const n = parseNum(p.dv); filas.push([...base, i + 1, p.nombre, AL.formInfo(p.tipo).label, isFinite(n) ? n : (p.dv || ''), AL.unidad(p.du), ...cola]); });
+      prods.forEach((p, i) => { const n = parseNum(p.dv); filas.push([...base, i + 1, p.nombre, AL.formInfo(p.tipo).label, isFinite(n) ? n : (p.dv || ''), AL.unidad(p.du), ...cola, p.reg || '', p.ma || '']); });
     }
     const ws = XLSX.utils.aoa_to_sheet(filas);
     for (let r = 1; r < filas.length; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: 0 })]; if (c && typeof c.v === 'number') c.z = 'dd/mm/yyyy'; }
-    ws['!cols'] = [12, 22, 18, 18, 20, 16, 10, 26, 30, 14, 8, 45, 45].map((w) => ({ wch: w }));
+    ws['!cols'] = [12, 22, 18, 18, 20, 16, 10, 26, 30, 14, 8, 45, 45, 13, 28].map((w) => ({ wch: w }));
     ws['!autofilter'] = { ref: ws['!ref'] };
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Tratamientos');
@@ -2676,5 +2699,6 @@ async function init() {
   setInterval(() => { if (!document.hidden) { refreshPlanes({ auto: true }); runSync(); } }, 3 * 60000);
   alVolver();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  setTimeout(RG.actualizar, 5000); // datos del Registro del MAPA, en segundo plano
 }
 init();

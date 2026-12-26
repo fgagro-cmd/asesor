@@ -1,9 +1,9 @@
 // Service worker: la app funciona sin conexión (caché primero, se actualiza en segundo plano).
 // Al cambiar cualquier fichero de la app, sube VERSION para que los móviles recojan la nueva versión.
-const VERSION = 'v2.4.0';
+const VERSION = 'v2.5.0';
 const CACHE = 'asesor-' + VERSION;
 const ASSETS = [
-  './', 'index.html', 'style.css', 'app.js', 'logic.js', 'tiempo.js', 'vigilancia.js', 'vigilancia-ui.js', 'informes.js', 'maestros.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'app.js', 'logic.js', 'tiempo.js', 'vigilancia.js', 'vigilancia-ui.js', 'informes.js', 'gaia.js', 'registro-ui.js', 'maestros.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'vendor/html2canvas.min.js', 'vendor/xlsx.mini.min.js', 'vendor/jspdf.umd.min.js', 'vendor/jspdf.plugin.autotable.min.js',
   'vendor/fonts/fraunces-latin-400-normal.woff2', 'vendor/fonts/fraunces-latin-600-normal.woff2',
@@ -27,6 +27,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/gaia/')) return; // datos del Registro: los guarda registro-ui.js en el aparato, no esta caché
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((hit) => {
       const net = fetch(e.request)

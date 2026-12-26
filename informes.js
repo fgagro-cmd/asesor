@@ -23,7 +23,7 @@
     for (const c of cuotas) { if (!por.has(c.y)) por.set(c.y, []); por.get(c.y).push(AL.MC[c.m]); }
     return [...por].map(([y, ms]) => y + ': ' + ms.join(', ')).join(' · ');
   }
-  const prodsTxt = (t) => AL.ordenMezcla(t.prods).map((p, i) => (i + 1) + '. ' + p.nombre + (AL.dosisTxt(p) ? ' · ' + AL.dosisTxt(p) : '')).join('\n');
+  const prodsTxt = (t) => AL.ordenMezcla(t.prods).map((p, i) => (i + 1) + '. ' + p.nombre + (AL.dosisTxt(p) ? ' · ' + AL.dosisTxt(p) : '') + (p.reg ? ' (' + (p.com ? p.com + ', ' : '') + 'nº reg. ' + p.reg + ')' : '')).join('\n');
   const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9 ._-]+/g, ' ').replace(/\s+/g, ' ').trim();
 
   const TIPOS = [
@@ -108,7 +108,7 @@
       const prods = AL.ordenMezcla(t.prods);
       const base = [t.fecha, nomCli(st, t.cli), t.finNom || '', t.cultivo || '', t.problema || '', t.plazo || ''];
       if (!prods.length) xl.push([...base, '', '', '', '', '', t.cond || '', t.obs || '']);
-      prods.forEach((p, i) => { const n = Number(String(p.dv || '').replace(',', '.')); xl.push([...base, i + 1, p.nombre, AL.formInfo(p.tipo).label, String(p.dv || '').trim() === '' ? '' : (isFinite(n) ? n : p.dv), AL.unidad(p.du), t.cond || '', t.obs || '']); });
+      prods.forEach((p, i) => { const n = Number(String(p.dv || '').replace(',', '.')); xl.push([...base, i + 1, p.nombre, AL.formInfo(p.tipo).label, String(p.dv || '').trim() === '' ? '' : (isFinite(n) ? n : p.dv), AL.unidad(p.du), t.cond || '', t.obs || '', p.reg || '', p.ma || '']); });
     }
     const cab = ['Fecha', ...(uno ? [] : ['Cliente']), 'Finca', 'Cultivo', 'Problema', 'Productos · dosis /1000 L (orden de mezcla)', 'Plazo de seguridad', 'Condiciones y observaciones'];
     const col = uno ? { 0: { cellWidth: 19 }, 1: { cellWidth: 30, fontStyle: 'bold' }, 2: { cellWidth: 22 }, 3: { cellWidth: 36 }, 4: { cellWidth: 70 }, 5: { cellWidth: 24 } }
@@ -119,7 +119,7 @@
       resumen: [['Tratamientos', String(L.length)], ...(uno ? [] : [['Clientes', String(new Set(L.map((t) => t.cli)).size)]])],
       bloques: [{ cab, filas, col }],
       nota: 'Orden de mezcla orientativo según el tipo de formulación. Verifica la compatibilidad y las condiciones de la etiqueta de cada producto.',
-      excel: [{ hoja: 'Tratamientos', cab: ['Fecha', 'Cliente', 'Finca', 'Cultivo', 'Problema', 'Plazo de seguridad', 'Nº mezcla', 'Producto', 'Formulación', 'Dosis /1000 L', 'Unidad', 'Condiciones de aplicación', 'Observaciones'], filas: xl, fechas: [0], num: { 6: '0', 9: '#,##0.###' }, anchos: [11, 24, 20, 14, 22, 16, 9, 26, 28, 12, 8, 40, 40] }],
+      excel: [{ hoja: 'Tratamientos', cab: ['Fecha', 'Cliente', 'Finca', 'Cultivo', 'Problema', 'Plazo de seguridad', 'Nº mezcla', 'Producto', 'Formulación', 'Dosis /1000 L', 'Unidad', 'Condiciones de aplicación', 'Observaciones', 'Nº registro', 'Materia activa'], filas: xl, fechas: [0], num: { 6: '0', 9: '#,##0.###' }, anchos: [11, 24, 20, 14, 22, 16, 9, 26, 28, 12, 8, 40, 40, 13, 28] }],
       nombre: 'Tratamientos ' + (uno ? nombre + ' ' : '') + (o.cultivo ? o.cultivo + ' ' : '') + (o.desde || '') + (o.hasta && o.hasta !== o.desde ? ' a ' + o.hasta : ''), vacio: !L.length,
     };
   }
