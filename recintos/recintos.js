@@ -69,6 +69,23 @@ async function tocar(ref) {
 }
 const verLista = () => { $('#pan').scrollTop = $('#msg').offsetTop - $('#pan').offsetTop - 10; }; // en el móvil, la lista queda a la vista
 const hechos = new Set(); // expedientes ya traídos
+async function varios(cola) { // [ref, líneas declaradas si ya se tienen]; devuelve las que fallan
+  const fallo = [], tot = cola.length; let k = 0;
+  await Promise.all(Array.from({ length: 5 }, async () => { while (cola.length) { const [r, xs] = cola.shift(); try { const fs = await recinto(r, xs); filas = filas.filter((f) => f.ref !== r); pon1(fs); } catch (_) { fallo.push(r); } msg(`Leyendo recintos: ${++k} de ${tot}`); } }));
+  return fallo;
+}
+/* Referencias que hay en un texto: el XML del croquis del visor SIGPAC o cualquier lista con las siete cifras */
+function refsDe(t) {
+  t = String(t || ''); const o = new Set(), pon = (p) => { if (p.length === 7 && p.every((x) => /^\d+$/.test(x)) && +p[0] >= 1 && +p[0] <= 52) o.add(p.map(Number).join(':')); };
+  if (/<LINEA_DECLARACION/i.test(t)) for (const l of new DOMParser().parseFromString(t, 'text/xml').getElementsByTagName('LINEA_DECLARACION')) pon(['PROV', 'MUN_CAT', 'AGREGADO', 'ZONA', 'POLIGONO', 'PARCELA', 'RECINTO'].map((k) => { const e = l.getElementsByTagName(k)[0]; return e ? e.textContent.trim() : ''; }));
+  else for (const m of t.matchAll(/(?<![\d:])(\d{1,2}([:\-/])\d{1,3}(?:\2\d+){5})(?![\d:])/g)) pon(m[1].split(m[2]));
+  return [...o];
+}
+async function completar(t) {
+  const rs = refsDe(t); if (!rs.length) return msg('Ahí no veo ningún recinto.', true); if (rs.length > 300) return msg('Son demasiados recintos de una vez: hazlo por partes (300 como mucho).', true);
+  const fallo = await varios(rs.map((r) => [r])), n = rs.length - fallo.length; dibuja(); encuadra(rs); verLista();
+  msg(`${n ? `<p><b>${n} ${n === 1 ? 'recinto completado' : 'recintos completados'}.</b> Pulsa «Copiar para el cuaderno» y pégalo en el panel.</p>` : ''}${fallo.length ? `<p>No se pudieron leer: ${esc(fallo.map(corta).join(', '))}. Prueba otra vez.</p>` : ''}`, !!fallo.length);
+}
 async function expediente(num, prov) {
   const n0 = String(num).replace(/\D/g, ''); if (n0.length < 4) return msg('Escribe el nº de expediente de la solicitud única.', true);
   msg('Buscando la declaración…');
@@ -76,8 +93,7 @@ async function expediente(num, prov) {
     let ds = [], n = n0; for (const t of [...new Set([n0, n0.slice(-8)])]) { ds = (await json(`${CD}&exp_num=${t}&exp_provincia=${prov}`)).features.map((f) => f.properties); n = t; if (ds.length) break; }
     if (!ds.length) return msg('No sale ninguna parcela con ese número. Revisa la provincia (en «Buscar una parcela») o búscala en el mapa y pulsa «Traer el resto de esa PAC».', true);
     const g = new Map(); let sin = 0; for (const d of ds) { if (!(+d.parc_producto > 0)) { sin++; continue; } const r = refDe(d); if (!g.has(r)) g.set(r, []); g.get(r).push(d); }
-    const cola = [...g], fallo = [], tot = cola.length; let k = 0;
-    await Promise.all(Array.from({ length: 5 }, async () => { while (cola.length) { const [r, xs] = cola.shift(); try { const fs = await recinto(r, xs); filas = filas.filter((f) => f.ref !== r); pon1(fs); } catch (_) { fallo.push(r); } msg(`Leyendo recintos: ${++k} de ${tot}`); } }));
+    const fallo = await varios([...g]);
     dibuja(); encuadra([...g.keys()]); verLista(); if (!fallo.length) hechos.add(prov + '|' + n);
     msg(`<p><b>${g.size - fallo.length} recintos</b> de su PAC. Desmarca los que no lleves tú.</p>${sin ? `<p class="s">${sin} ${sin === 1 ? 'línea' : 'líneas'} sin cultivo (caminos y similares) no se ${sin === 1 ? 'trae' : 'traen'}.</p>` : ''}${fallo.length ? `<p>No se pudieron leer: ${esc(fallo.map(corta).join(', '))}. Pulsa «Traer» otra vez.</p>` : ''}`, !!fallo.length);
   } catch (e) { msg(esc(e.message), true); }
@@ -95,7 +111,7 @@ async function parcela() {
 const CAB = ['Recinto SIGPAC', 'Cultivo', 'Superficie (ha)', 'Riego', 'Zona vulnerable', 'Uso SIGPAC', 'Superficie SIGPAC (ha)', 'Origen'];
 const tabla = (sep) => [CAB, ...filas.filter((f) => f.si).map((f) => [f.ref, f.cultivo, es(f.ha, 4), f.riego, f.zv, f.cod, es(f.hs, 4), f.exp ? 'PAC' : 'SIGPAC'])].map((r) => r.map((c) => String(c ?? '').replace(/[\t\n;]/g, ' ')).join(sep)).join('\n');
 $('#cop').onclick = async () => {
-  const t = tabla('\t'); let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (_) { /* nada */ } a.remove(); }
+  const t = tabla(';'); let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (_) { /* nada */ } a.remove(); }
   msg(ok ? '<p><b>Copiado.</b> Vuelve al panel, a Fincas › Traer recintos, y pégalo.</p>' : 'No se pudo copiar. Usa «Fichero».', !ok);
 };
 $('#des').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + tabla(';')], { type: 'text/csv' })); a.download = 'recintos.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
@@ -103,10 +119,13 @@ $('#des').onclick = () => { const a = document.createElement('a'); a.href = URL.
 /* ---------- Arranque ---------- */
 document.addEventListener('click', (e) => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset; if (d.q) { filas.splice(+d.q, 1); dibuja(); } else if (d.v) encuadra([filas[+d.v].ref]); else if (d.e) { const [p, n] = d.e.split('|'); expediente(n, p); } });
 $('#lis').addEventListener('change', (e) => { if (e.target.dataset.c) { filas[+e.target.dataset.c].si = e.target.checked; const i = e.target.id; dibuja(); $('#' + i).focus(); } });
+$('#fc').onsubmit = (e) => { e.preventDefault(); completar($('#txt').value); }; $('#fich').onchange = (e) => { const f = e.target.files[0]; if (f) f.text().then(completar, () => msg('No se pudo leer el fichero.', true)); e.target.value = ''; };
 $('#fe').onsubmit = (e) => { e.preventDefault(); expediente($('#exp').value, $('#pr').value || 30); }; $('#fs').onsubmit = (e) => { e.preventDefault(); parcela(); };
 const sel = (el, cs, v) => { el.innerHTML = cs.map((c) => `<option value="${esc(c.codigo)}" ${String(c.codigo) === String(v) ? 'selected' : ''}>${esc(c.descripcion)}</option>`).join(''); };
 async function municipios() { const p = $('#pr').value; try { const j = await json(`${H}codigossigpac/municipio${p}.json`); sel($('#mu'), [...j.codigos].sort((a, b) => a.descripcion.localeCompare(b.descripcion)), p === '30' ? lee('mu', 29) : lee('mu', '')); } catch (e) { msg(esc(e.message), true); } }
 $('#pr').onchange = () => { pon('pr', $('#pr').value); municipios(); }; $('#mu').onchange = () => pon('mu', $('#mu').value);
+// El panel abre esta página con los recintos en la dirección (#r=…): se completan solos
+const deEnlace = () => { const m = /^#r=(.+)/.exec(location.hash); if (!m) return; history.replaceState(null, '', location.pathname); completar(decodeURIComponent(m[1]).replace(/,/g, ' ')); }; addEventListener('hashchange', deEnlace); deEnlace();
 sel($('#pr'), [{ codigo: 30, descripcion: 'MURCIA' }], 30); verRecintos();
 json(H + 'codigossigpac/provincia.json').then((j) => sel($('#pr'), j.codigos, lee('pr', 30)), () => {}).then(municipios);
 })();
