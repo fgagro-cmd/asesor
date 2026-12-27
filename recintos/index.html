@@ -20,13 +20,13 @@ li{background:var(--card);border-radius:12px;padding:4px 6px 4px 12px;display:gr
 </style></head><body>
 <div id="mapa" role="application" aria-label="Mapa de recintos SIGPAC"></div>
 <main id="pan">
-<h1>Recintos para el cuaderno</h1>
+<h1>Mapa de recintos</h1>
 <form id="fe" class="caja"><h2>Toda la PAC de un cliente</h2><div class="f e"><label>Nº de expediente<input id="exp" inputmode="numeric" autocomplete="off" placeholder="El que sale en su solicitud"></label><button class="btn pri">Traer</button></div></form>
 <details class="caja" id="bus" style="gap:0;padding-block:2px"><summary>Buscar una parcela y pinchar en el mapa</summary><form id="fs" style="padding-bottom:10px"><div class="f" style="grid-template-columns:1fr 1fr"><label>Provincia<select id="pr"></select></label><label>Municipio<select id="mu"></select></label></div><div class="f s"><label>Polígono<input id="po" inputmode="numeric" autocomplete="off"></label><label>Parcela<input id="pa" inputmode="numeric" autocomplete="off"></label><label>Recinto<input id="re" inputmode="numeric" autocomplete="off" placeholder="Todos"></label><button class="btn">Ir</button></div></form></details>
 <details class="caja" id="com" style="gap:0;padding-block:2px"><summary>Completar recintos que ya tengo</summary><form id="fc" style="padding-bottom:10px"><p class="s">Busca superficie, cultivo, riego y zona vulnerable de los recintos de un fichero del visor SIGPAC (XML) o de una lista pegada.</p><label>Fichero<input type="file" id="fich" accept=".xml,.csv,.txt,text/xml,text/csv,text/plain"></label><label>O pega los recintos<textarea id="txt" rows="3" autocomplete="off" spellcheck="false" placeholder="30:29:0:0:43:38:1"></textarea></label><button class="btn">Completar</button></form></details>
 <div id="msg" aria-live="polite"></div>
 <ul id="lis"></ul>
-<div class="pie" id="pie" hidden><p id="tot" class="s"></p><div class="b"><button class="btn pri" id="cop">Copiar para el cuaderno</button><button class="btn" id="des">Fichero</button></div></div>
+<div class="pie" id="pie" hidden><p id="tot" class="s"></p><div class="b"><button class="btn pri" id="cop">Copiar recintos</button><button class="btn" id="des">Fichero</button></div></div>
 <p class="s">Datos públicos del SIGPAC y de cultivos declarados (FEGA, CC BY 4.0). Cultivo y superficie son los de la última PAC publicada: revísalos. Úsalo solo con fincas de tus clientes. Aquí no se guarda nada.</p>
 </main>
 <script src="leaflet.js"></script><script src="mapa.js"></script></body></html>

@@ -84,7 +84,7 @@ function refsDe(t) {
 async function completar(t) {
   const rs = refsDe(t); if (!rs.length) return msg('Ahí no veo ningún recinto.', true); if (rs.length > 300) return msg('Son demasiados recintos de una vez: hazlo por partes (300 como mucho).', true);
   const fallo = await varios(rs.map((r) => [r])), n = rs.length - fallo.length; dibuja(); encuadra(rs); verLista();
-  msg(`${n ? `<p><b>${n} ${n === 1 ? 'recinto completado' : 'recintos completados'}.</b> Pulsa «Copiar para el cuaderno» y pégalo en el panel.</p>` : ''}${fallo.length ? `<p>No se pudieron leer: ${esc(fallo.map(corta).join(', '))}. Prueba otra vez.</p>` : ''}`, !!fallo.length);
+  msg(`${n ? `<p><b>${n} ${n === 1 ? 'recinto completado' : 'recintos completados'}.</b> Pulsa «Copiar recintos» y pégalo en el cuaderno o en el plan de abonado.</p>` : ''}${fallo.length ? `<p>No se pudieron leer: ${esc(fallo.map(corta).join(', '))}. Prueba otra vez.</p>` : ''}`, !!fallo.length);
 }
 async function expediente(num, prov) {
   const n0 = String(num).replace(/\D/g, ''); if (n0.length < 4) return msg('Escribe el nº de expediente de la solicitud única.', true);
@@ -112,7 +112,7 @@ const CAB = ['Recinto SIGPAC', 'Cultivo', 'Superficie (ha)', 'Riego', 'Zona vuln
 const tabla = (sep) => [CAB, ...filas.filter((f) => f.si).map((f) => [f.ref, f.cultivo, es(f.ha, 4), f.riego, f.zv, f.cod, es(f.hs, 4), f.exp ? 'PAC' : 'SIGPAC'])].map((r) => r.map((c) => String(c ?? '').replace(/[\t\n;]/g, ' ')).join(sep)).join('\n');
 $('#cop').onclick = async () => {
   const t = tabla(';'); let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (_) { /* nada */ } a.remove(); }
-  msg(ok ? '<p><b>Copiado.</b> Vuelve al panel, a Fincas › Traer recintos, y pégalo.</p>' : 'No se pudo copiar. Usa «Fichero».', !ok);
+  msg(ok ? '<p><b>Copiado.</b> Vuelve y pégalo: en el cuaderno, Fincas › Traer recintos; en Planes de abonado, Finca › Pegar recintos.</p>' : 'No se pudo copiar. Usa «Fichero».', !ok);
 };
 $('#des').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + tabla(';')], { type: 'text/csv' })); a.download = 'recintos.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
 
