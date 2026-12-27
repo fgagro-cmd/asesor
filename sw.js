@@ -27,6 +27,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/recintos/')) return; // el mapa de recintos necesita conexión: siempre la última versión
   if (url.pathname.includes('/gaia/')) return; // datos del Registro: los guarda registro-ui.js en el aparato, no esta caché
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then((hit) => {
