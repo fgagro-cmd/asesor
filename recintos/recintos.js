@@ -1,0 +1,112 @@
+'use strict';
+/* Recintos para el cuaderno de campo. Consulta los servicios públicos del FEGA (sigpac-hubcloud.es) y copia una tabla que lee el panel «Cuadernos de campo».
+   No guarda datos: solo recuerda la última provincia y el último municipio elegidos. */
+(() => {
+const H = 'https://sigpac-hubcloud.es/', CD = H + 'ogcapi/collections/cultivo_declarado/items?f=json&limit=500', $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const es = (n, d = 2) => (Number.isFinite(n) ? n.toLocaleString('es-ES', { maximumFractionDigits: d, useGrouping: false }) : '');
+const frase = (s) => { s = String(s || '').trim().toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+const PARTES = ['provincia', 'municipio', 'agregado', 'zona', 'poligono', 'parcela', 'recinto'], refDe = (p) => PARTES.map((k) => p[k]).join(':'), corta = (r) => r.split(':').slice(4).join(':');
+const lee = (k, d) => { try { return localStorage.getItem('recintos-' + k) || d; } catch (_) { return d; } }, pon = (k, v) => { try { localStorage.setItem('recintos-' + k, v); } catch (_) { /* nada */ } };
+async function json(u) {
+  let r; try { r = await fetch(u); } catch (_) { throw Error('El servicio del FEGA no responde. Mira si tienes conexión y prueba otra vez.'); }
+  if (!r.ok) throw Error(`El servicio del FEGA ha dado un error (${r.status}). Prueba más tarde.`);
+  const j = await r.json(); if (j && j.error) throw Error('El servicio del FEGA no ha podido hacer la consulta.'); return j;
+}
+const msg = (t, err) => { $('#msg').innerHTML = t ? `<div class="caja ${err ? 'err' : ''}">${t}</div>` : ''; };
+let prod = null; const productos = () => (prod = prod || json(H + 'codigossigpac/cod_producto.json').then((j) => new Map(j.codigos.map((c) => [+c.codigo, frase(c.descripcion)])), (e) => { prod = null; throw e; }));
+let usos = null; const losUsos = () => (usos = usos || json(H + 'codigossigpac/cod_uso_sigpac.json').then((j) => new Map(j.codigos.map((c) => [c.codigo, frase(c.descripcion)])), () => { usos = null; return new Map(); }));
+
+/* ---------- Mapa ---------- */
+const mapa = L.map('mapa', { zoomControl: false, maxZoom: 20 }).setView([+lee('lat', 38.04), +lee('lng', -1.49)], +lee('z', 13)); L.control.zoom({ position: 'topright' }).addTo(mapa);
+L.tileLayer('https://www.ign.es/wmts/pnoa-ma?layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'PNOA © IGN · SIGPAC © FEGA' }).addTo(mapa);
+const fondo = L.geoJSON(null, { style: { color: '#ff4dff', weight: 1.5, fillOpacity: 0.02 }, onEachFeature: (f, l) => { l.bindTooltip(corta(refDe(f.properties)), { sticky: true }); l.on('click', () => tocar(refDe(f.properties))); } }).addTo(mapa);
+const marcas = new Map(); // ref -> polígono elegido
+let nMapa = 0;
+async function verRecintos() {
+  const c = mapa.getCenter(); pon('lat', c.lat.toFixed(5)); pon('lng', c.lng.toFixed(5)); pon('z', mapa.getZoom());
+  const n = ++nMapa; if (mapa.getZoom() < 16) { fondo.clearLayers(); return; }
+  const b = mapa.getBounds();
+  try { const j = await json(`${H}ogcapi/collections/recintos/items?f=json&limit=800&bbox=${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((x) => x.toFixed(6)).join(',')}`); if (n !== nMapa) return; fondo.clearLayers(); fondo.addData(j); for (const l of marcas.values()) l.bringToFront(); } catch (e) { if (n === nMapa) msg(esc(e.message), true); }
+}
+mapa.on('moveend', () => { clearTimeout(verRecintos.t); verRecintos.t = setTimeout(verRecintos, 250); });
+function anillos(wkt) { // POLYGON y MULTIPOLYGON → [[[lat,lng]…]…]
+  return (String(wkt).match(/\([^()]+\)/g) || []).map((a) => a.slice(1, -1).split(',').map((p) => p.trim().split(/\s+/).map(Number)).map(([x, y]) => [y, x]));
+}
+function pinta(ref, wkt) {
+  if (marcas.has(ref) || !wkt) return; const l = L.polygon(anillos(wkt).map((a) => [a]), { color: '#ffe14d', weight: 3, fillColor: '#5bb685', fillOpacity: 0.35 }).addTo(mapa); l.bindTooltip(corta(ref), { sticky: true }); l.on('click', () => tocar(ref)); marcas.set(ref, l);
+}
+const encuadra = (rs) => { const g = rs.map((r) => marcas.get(r)).filter(Boolean); if (g.length) mapa.fitBounds(L.featureGroup(g).getBounds(), { padding: [30, 30], maxZoom: 18 }); };
+
+/* ---------- Lista ---------- */
+let filas = []; // una por recinto y cultivo: { ref, cultivo, ha, riego, uso, hs, zv, exp, si }
+const orden = (a, b) => { const x = a.ref.split(':'), y = b.ref.split(':'); for (let i = 0; i < 7; i++) if (+x[i] !== +y[i]) return x[i] - y[i]; return a.cultivo.localeCompare(b.cultivo); };
+function dibuja() {
+  $('#lis').innerHTML = filas.map((f, i) => `<li><input type="checkbox" id="c${i}" data-c="${i}" ${f.si ? 'checked' : ''} aria-label="Incluir ${esc(corta(f.ref))} ${esc(f.cultivo)}"><button class="v" data-v="${i}"><b>${esc(corta(f.ref))}</b> · ${esc(f.cultivo || 'Sin cultivo declarado')}<small>${es(f.ha)} ha${f.riego ? ' · ' + esc(f.riego.toLowerCase()) : ''}${f.uso ? ` · ${esc(f.uso)}` : ''}${f.zv === 'Sí' ? ' · zona vulnerable' : ''}</small></button><button class="q" data-q="${i}" aria-label="Quitar ${esc(corta(f.ref))} ${esc(f.cultivo)}">✕</button></li>`).join('');
+  const s = filas.filter((f) => f.si); $('#pie').hidden = !filas.length; $('#cop').disabled = $('#des').disabled = !s.length;
+  $('#tot').textContent = `${s.length} ${s.length === 1 ? 'línea' : 'líneas'} · ${new Set(s.map((f) => f.ref)).size} recintos · ${es(s.reduce((t, f) => t + (f.ha || 0), 0))} ha`;
+  for (const [r, l] of marcas) if (!filas.some((f) => f.ref === r)) { l.remove(); marcas.delete(r); }
+}
+/* Datos de un recinto: superficie, uso y zona vulnerable. Con las líneas declaradas que se le pasen, o consultándolas */
+async function recinto(ref, decl) {
+  const p = ref.split(':'), q = PARTES.map((k, i) => `${k}=${p[i]}`).join('&');
+  const [info, dec, nit, ps, us] = await Promise.all([json(`${H}servicioconsultassigpac/query/recinfo/${p.join('/')}.json`), decl || json(`${CD}&${q}`).then((j) => j.features.map((f) => f.properties)), json(`${H}servicioconsultassigpac/intersection/nitratos/${p.join('/')}.json`).then((x) => (Array.isArray(x) ? (x.length ? 'Sí' : 'No') : ''), () => ''), productos(), losUsos()]);
+  const x = Array.isArray(info) && info[0]; if (!x && !dec.length) throw Error(`No encuentro el recinto ${ref} en el SIGPAC.`);
+  const base = { ref, uso: x ? us.get(x.uso_sigpac) || x.uso_sigpac || '' : '', cod: x ? x.uso_sigpac || '' : '', hs: x ? x.superficie : NaN, zv: nit, si: true };
+  if (x) pinta(ref, x.wkt);
+  const cul = dec.filter((d) => +d.parc_producto > 0);
+  return cul.length ? cul.map((d) => ({ ...base, cultivo: ps.get(+d.parc_producto) || `Cultivo ${d.parc_producto}`, ha: d.parc_supcult / 1e4, riego: d.parc_sistexp === 'R' ? 'Regadío' : d.parc_sistexp === 'S' ? 'Secano' : '', exp: d.exp_num || '', prov: d.exp_provincia })) : [{ ...base, cultivo: '', ha: base.hs, riego: '', exp: '' }];
+}
+const pon1 = (fs) => { for (const f of fs) if (!filas.some((g) => g.ref === f.ref && g.cultivo === f.cultivo && g.ha === f.ha)) filas.push(f); filas.sort(orden); };
+const yendo = new Set();
+async function tocar(ref) {
+  if (yendo.has(ref)) return; if (filas.some((f) => f.ref === ref)) { filas = filas.filter((f) => f.ref !== ref); msg(''); return dibuja(); }
+  yendo.add(ref); msg('Consultando el recinto…');
+  try {
+    const fs = await recinto(ref); pon1(fs); dibuja(); const ex = [...new Set(fs.filter((f) => f.exp).map((f) => f.prov + '|' + f.exp))].filter((e) => !hechos.has(e));
+    msg(`<p>Añadido <b>${esc(corta(ref))}</b>. Tócalo otra vez para quitarlo.</p>${ex.map((e) => `<button class="btn" data-e="${esc(e)}">Traer el resto de esa PAC</button>`).join('')}`);
+  } catch (e) { msg(esc(e.message), true); } finally { yendo.delete(ref); }
+}
+const verLista = () => { $('#pan').scrollTop = $('#msg').offsetTop - $('#pan').offsetTop - 10; }; // en el móvil, la lista queda a la vista
+const hechos = new Set(); // expedientes ya traídos
+async function expediente(num, prov) {
+  const n0 = String(num).replace(/\D/g, ''); if (n0.length < 4) return msg('Escribe el nº de expediente de la solicitud única.', true);
+  msg('Buscando la declaración…');
+  try {
+    let ds = [], n = n0; for (const t of [...new Set([n0, n0.slice(-8)])]) { ds = (await json(`${CD}&exp_num=${t}&exp_provincia=${prov}`)).features.map((f) => f.properties); n = t; if (ds.length) break; }
+    if (!ds.length) return msg('No sale ninguna parcela con ese número. Revisa la provincia (en «Buscar una parcela») o búscala en el mapa y pulsa «Traer el resto de esa PAC».', true);
+    const g = new Map(); let sin = 0; for (const d of ds) { if (!(+d.parc_producto > 0)) { sin++; continue; } const r = refDe(d); if (!g.has(r)) g.set(r, []); g.get(r).push(d); }
+    const cola = [...g], fallo = [], tot = cola.length; let k = 0;
+    await Promise.all(Array.from({ length: 5 }, async () => { while (cola.length) { const [r, xs] = cola.shift(); try { const fs = await recinto(r, xs); filas = filas.filter((f) => f.ref !== r); pon1(fs); } catch (_) { fallo.push(r); } msg(`Leyendo recintos: ${++k} de ${tot}`); } }));
+    dibuja(); encuadra([...g.keys()]); verLista(); if (!fallo.length) hechos.add(prov + '|' + n);
+    msg(`<p><b>${g.size - fallo.length} recintos</b> de su PAC. Desmarca los que no lleves tú.</p>${sin ? `<p class="s">${sin} ${sin === 1 ? 'línea' : 'líneas'} sin cultivo (caminos y similares) no se ${sin === 1 ? 'trae' : 'traen'}.</p>` : ''}${fallo.length ? `<p>No se pudieron leer: ${esc(fallo.map(corta).join(', '))}. Pulsa «Traer» otra vez.</p>` : ''}`, !!fallo.length);
+  } catch (e) { msg(esc(e.message), true); }
+}
+async function parcela() {
+  const v = ['po', 'pa', 're'].map((k) => $('#' + k).value.trim()), pr = $('#pr').value, mu = $('#mu').value; if (!/^\d+$/.test(v[0]) || !/^\d+$/.test(v[1])) return msg('Pon el polígono y la parcela.', true);
+  msg('Buscando la parcela…');
+  try {
+    const j = (await json(`${H}servicioconsultassigpac/query/recinfoparc/${pr}/${mu}/0/0/${v[0]}/${v[1]}.json`)); const xs = (Array.isArray(j) ? j : []).filter((x) => !v[2] || String(x.recinto) === v[2]); if (!xs.length) return msg('No encuentro esa parcela en el SIGPAC.', true);
+    mapa.fitBounds(xs.flatMap((x) => anillos(x.wkt).flat()), { padding: [30, 30], maxZoom: 18 }); if (mapa.getZoom() < 16) mapa.setZoom(16); msg('Toca en el mapa los recintos que quieras.'); if (v[2]) await tocar(refDe(xs[0]));
+  } catch (e) { msg(esc(e.message), true); }
+}
+
+/* ---------- Salida ---------- */
+const CAB = ['Recinto SIGPAC', 'Cultivo', 'Superficie (ha)', 'Riego', 'Zona vulnerable', 'Uso SIGPAC', 'Superficie SIGPAC (ha)', 'Origen'];
+const tabla = (sep) => [CAB, ...filas.filter((f) => f.si).map((f) => [f.ref, f.cultivo, es(f.ha, 4), f.riego, f.zv, f.cod, es(f.hs, 4), f.exp ? 'PAC' : 'SIGPAC'])].map((r) => r.map((c) => String(c ?? '').replace(/[\t\n;]/g, ' ')).join(sep)).join('\n');
+$('#cop').onclick = async () => {
+  const t = tabla('\t'); let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch (_) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { ok = document.execCommand('copy'); } catch (_) { /* nada */ } a.remove(); }
+  msg(ok ? '<p><b>Copiado.</b> Vuelve al panel, a Fincas › Traer recintos, y pégalo.</p>' : 'No se pudo copiar. Usa «Fichero».', !ok);
+};
+$('#des').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + tabla(';')], { type: 'text/csv' })); a.download = 'recintos.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+
+/* ---------- Arranque ---------- */
+document.addEventListener('click', (e) => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset; if (d.q) { filas.splice(+d.q, 1); dibuja(); } else if (d.v) encuadra([filas[+d.v].ref]); else if (d.e) { const [p, n] = d.e.split('|'); expediente(n, p); } });
+$('#lis').addEventListener('change', (e) => { if (e.target.dataset.c) { filas[+e.target.dataset.c].si = e.target.checked; const i = e.target.id; dibuja(); $('#' + i).focus(); } });
+$('#fe').onsubmit = (e) => { e.preventDefault(); expediente($('#exp').value, $('#pr').value || 30); }; $('#fs').onsubmit = (e) => { e.preventDefault(); parcela(); };
+const sel = (el, cs, v) => { el.innerHTML = cs.map((c) => `<option value="${esc(c.codigo)}" ${String(c.codigo) === String(v) ? 'selected' : ''}>${esc(c.descripcion)}</option>`).join(''); };
+async function municipios() { const p = $('#pr').value; try { const j = await json(`${H}codigossigpac/municipio${p}.json`); sel($('#mu'), [...j.codigos].sort((a, b) => a.descripcion.localeCompare(b.descripcion)), p === '30' ? lee('mu', 29) : lee('mu', '')); } catch (e) { msg(esc(e.message), true); } }
+$('#pr').onchange = () => { pon('pr', $('#pr').value); municipios(); }; $('#mu').onchange = () => pon('mu', $('#mu').value);
+sel($('#pr'), [{ codigo: 30, descripcion: 'MURCIA' }], 30); verRecintos();
+json(H + 'codigossigpac/provincia.json').then((j) => sel($('#pr'), j.codigos, lee('pr', 30)), () => {}).then(municipios);
+})();

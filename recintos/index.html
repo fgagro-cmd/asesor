@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Recintos · FG Agro</title><meta name="robots" content="noindex"><meta name="theme-color" content="#1f6f43"><link rel="icon" href="../icons/icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ea,#131a16);--card:light-dark(#fff,#1c2520);--ink:light-dark(#1d2a22,#e7ede9);--mut:light-dark(#5d6961,#a2afa7);--verde:light-dark(#1f6f43,#5bb685);--sobre:light-dark(#fff,#0c1a12);--suave:light-dark(#e1efe6,#1f3528);--linea:light-dark(#e0dacb,#2f3b34);--rojo:light-dark(#b3261e,#ff8a80);--rojos:light-dark(#fbe9e7,#3b1f1c)}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:grid;grid-template-rows:minmax(200px,44%) minmax(0,1fr)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--verde);outline-offset:2px}h1{font-size:19px;margin:0}h2{font-size:16px;margin:0}p{margin:0}
+#mapa{background:#cfd6cf;z-index:0}#pan{overflow-y:auto;padding:12px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.btn{min-height:46px;padding:0 14px;border-radius:13px;border:1.5px solid var(--linea);background:var(--card);font-weight:600}.btn.pri{background:var(--verde);color:var(--sobre);border-color:var(--verde)}.btn[disabled]{opacity:.5}
+label{display:block;font-size:13px;font-weight:600;color:var(--mut)}input:not([type=checkbox]),select{display:block;width:100%;min-height:46px;margin-top:3px;padding:8px 11px;border-radius:12px;border:1.5px solid var(--linea);background:var(--card);color:var(--ink);font-size:16px;font-weight:400}
+form{display:grid;gap:8px}.f{display:grid;gap:8px;align-items:end}.f.e{grid-template-columns:minmax(0,1fr) auto}.f.s{grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+.s{color:var(--mut);font-size:14px}.caja{background:var(--card);border-radius:14px;padding:12px;display:grid;gap:10px}.caja.err{background:var(--rojos)}
+details summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+li{background:var(--card);border-radius:12px;padding:4px 6px 4px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}li input{width:22px;height:22px}li b{font-variant-numeric:tabular-nums}li button.v{border:0;background:none;padding:6px 0;text-align:left;min-height:44px}li small{display:block;color:var(--mut);font-size:13.5px}li .q{width:44px;height:44px;border:0;background:none;color:var(--mut);font-size:17px}
+.pie{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));margin:auto -14px 0;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--linea);display:grid;gap:8px}.pie .b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.leaflet-container{font:inherit;font-size:13px}.leaflet-tooltip{font-size:14px}
+@media(min-width:800px){body{grid-template:minmax(0,1fr)/minmax(340px,400px) minmax(0,1fr)}#pan{order:-1;border-right:1px solid var(--linea)}}
+</style></head><body>
+<div id="mapa" role="application" aria-label="Mapa de recintos SIGPAC"></div>
+<main id="pan">
+<h1>Recintos para el cuaderno</h1>
+<form id="fe" class="caja"><h2>Toda la PAC de un cliente</h2><div class="f e"><label>Nº de expediente<input id="exp" inputmode="numeric" autocomplete="off" placeholder="El que sale en su solicitud"></label><button class="btn pri">Traer</button></div></form>
+<details class="caja" id="bus" style="gap:0;padding-block:2px"><summary>Buscar una parcela y pinchar en el mapa</summary><form id="fs" style="padding-bottom:10px"><div class="f" style="grid-template-columns:1fr 1fr"><label>Provincia<select id="pr"></select></label><label>Municipio<select id="mu"></select></label></div><div class="f s"><label>Polígono<input id="po" inputmode="numeric" autocomplete="off"></label><label>Parcela<input id="pa" inputmode="numeric" autocomplete="off"></label><label>Recinto<input id="re" inputmode="numeric" autocomplete="off" placeholder="Todos"></label><button class="btn">Ir</button></div></form></details>
+<div id="msg" aria-live="polite"></div>
+<ul id="lis"></ul>
+<div class="pie" id="pie" hidden><p id="tot" class="s"></p><div class="b"><button class="btn pri" id="cop">Copiar para el cuaderno</button><button class="btn" id="des">Fichero</button></div></div>
+<p class="s">Datos públicos del SIGPAC y de cultivos declarados (FEGA, CC BY 4.0). Cultivo y superficie son los de la última PAC publicada: revísalos. Úsalo solo con fincas de tus clientes. Aquí no se guarda nada.</p>
+</main>
+<script src="leaflet.js"></script><script src="recintos.js"></script></body></html>

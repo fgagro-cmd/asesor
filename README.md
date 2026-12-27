@@ -193,3 +193,9 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - No cambia los datos guardados ni el script de la hoja.
 - 2.6.1: cuando el Registro trae la dosis en la casilla de mínima y un 0 en la de máxima, la ficha dice «El Registro solo da esta cifra».
 - 2.6.2: la revisión de recetas mira los 365 días anteriores y no solo el año natural. En enero ya cuenta lo recetado en diciembre (días desde la anterior, nº de aplicaciones y misma materia activa). Si el máximo se pasa solo contando 365 días, avisa para mirar la etiqueta, sin pedir motivo.
+
+## Mapa de recintos (`recintos/`)
+
+Página aparte: https://fgagro-cmd.github.io/asesor/recintos/. Saca los recintos SIGPAC de un cliente para el panel «Cuadernos de campo»: con el nº de expediente de su PAC, o buscando la parcela y pinchando en el mapa. Da recinto, cultivo, superficie, riego, zona vulnerable y uso; se copia o se guarda en un fichero.
+
+Consulta los servicios públicos del FEGA (sigpac-hubcloud.es, CC BY 4.0) y la ortofoto del IGN, así que necesita conexión. No guarda datos ni los envía a ningún sitio. Usa Leaflet 1.9.4 (BSD-2).
