@@ -1,6 +1,6 @@
-// Service worker: la app funciona sin conexión (caché primero, se actualiza en segundo plano).
+// Service worker: la app funciona sin conexión (caché primero).
 // Al cambiar cualquier fichero de la app, sube VERSION para que los móviles recojan la nueva versión.
-const VERSION = 'v2.6.2';
+const VERSION = 'v2.6.3';
 const CACHE = 'asesor-' + VERSION;
 const ASSETS = [
   './', 'index.html', 'style.css', 'app.js', 'logic.js', 'tiempo.js', 'vigilancia.js', 'vigilancia-ui.js', 'informes.js', 'gaia.js', 'registro-ui.js', 'buscador-ui.js', 'maestros.js', 'manifest.webmanifest',
@@ -12,6 +12,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
+  // «reload»: los ficheros se piden siempre a GitHub, no a la memoria del navegador, que puede tener los de la versión anterior
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
@@ -23,21 +24,21 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+/* Cada versión se sirve solo de su propia caché, que se llena entera al instalarse y después no se toca.
+   Así nunca se mezclan ficheros de dos versiones: si la nueva no termina de bajar, sigue la anterior completa. */
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.includes('/recintos/')) return; // el mapa de recintos necesita conexión: siempre la última versión
   if (url.pathname.includes('/gaia/')) return; // datos del Registro: los guarda registro-ui.js en el aparato, no esta caché
-  e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then((hit) => {
-      const net = fetch(e.request)
-        .then((r) => {
-          if (r && r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
-          return r;
-        })
-        .catch(() => null);
-      return hit || net.then((r) => r || caches.match('index.html'));
-    })
-  );
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const hit = await cache.match(e.request, { ignoreSearch: true });
+    if (hit) return hit;
+    try { return await fetch(e.request); } catch (err) {
+      const inicio = e.request.mode === 'navigate' ? await cache.match('index.html') : null;
+      return inicio || Response.error();
+    }
+  })());
 });

@@ -90,7 +90,10 @@ Sin este paso todo funciona igual; los cultivos nuevos se quedan solo en Asesor.
 Las fotos que aún no se han subido solo están en el aparato donde se hicieron; en los demás salen como «en otro aparato, por subir» hasta que se suben.
 
 ## Actualizar la app
-Al cambiar cualquier archivo, sube `VERSION` en `sw.js` (y `APP_VERSION` en `app.js`) para que los aparatos recojan la versión nueva. Los datos están en cada aparato y en la hoja, y no se pierden.
+Al cambiar cualquier archivo, sube `VERSION` en `sw.js` (y `APP_VERSION` en `app.js`) para que los aparatos recojan la versión nueva. Los datos están en cada aparato y en la hoja, y no se pierden. Cada versión se guarda entera en su propia caché: hasta que no ha bajado completa, sigue abriéndose la anterior.
+
+## Pruebas (antes de cada subida)
+`node --test --test-reporter=spec test/*.test.js` (hacen falta Node 22 y Playwright con Chromium). Si algo falla, no se sube. Comprueban que abre con y sin conexión, que conserva los datos y que se actualiza entera. Los datos de `test/` son inventados y `test/comun.js` es el mismo fichero en todas las apps.
 
 ### Paso a la 1.2.0 (varios aparatos)
 1. Sube los archivos nuevos a GitHub.
