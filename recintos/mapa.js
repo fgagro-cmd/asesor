@@ -22,13 +22,24 @@ const mapa = L.map('mapa', { zoomControl: false, maxZoom: 20 }).setView([+lee('l
 L.tileLayer('https://www.ign.es/wmts/pnoa-ma?layer=OI.OrthoimageCoverage&style=default&tilematrixset=GoogleMapsCompatible&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image/jpeg&TileMatrix={z}&TileCol={x}&TileRow={y}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'PNOA © IGN · SIGPAC © FEGA' }).addTo(mapa);
 const fondo = L.geoJSON(null, { style: { color: '#ff4dff', weight: 1.5, fillOpacity: 0.02 }, onEachFeature: (f, l) => { l.bindTooltip(corta(refDe(f.properties)), { sticky: true }); l.on('click', () => tocar(refDe(f.properties))); } }).addTo(mapa);
 const marcas = new Map(); // ref -> polígono elegido
-let nMapa = 0;
+/* Aviso sobre el propio mapa: sin él, si el FEGA no contesta o el mapa está lejos, solo se ve la foto y no se sabe por qué */
+const aviso = (t, otra) => { const a = $('#aviso'); a.hidden = !t; a.innerHTML = t ? `<span>${esc(t)}</span>${otra ? '<button class="btn" id="otra">Probar otra vez</button>' : ''}` : ''; };
+const ESPERA = 25000; // ms que se espera al FEGA antes de avisar
+let nMapa = 0, corte = null;
 async function verRecintos() {
   const c = mapa.getCenter(); pon('lat', c.lat.toFixed(5)); pon('lng', c.lng.toFixed(5)); pon('z', mapa.getZoom());
-  const n = ++nMapa; if (mapa.getZoom() < 16) { fondo.clearLayers(); return; }
-  const b = mapa.getBounds();
-  try { const j = await json(`${H}ogcapi/collections/recintos/items?f=json&limit=800&bbox=${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((x) => x.toFixed(6)).join(',')}`); if (n !== nMapa) return; fondo.clearLayers(); fondo.addData(j); for (const l of marcas.values()) l.bringToFront(); } catch (e) { if (n === nMapa) msg(esc(e.message), true); }
+  const n = ++nMapa; if (corte) corte.abort(); corte = null;
+  if (mapa.getZoom() < 16) { fondo.clearLayers(); return aviso('Acerca el mapa para ver los recintos.'); }
+  const b = mapa.getBounds(), ct = corte = new AbortController(), reloj = setTimeout(() => ct.abort(), ESPERA);
+  aviso('Cargando recintos del SIGPAC…');
+  try {
+    const r = await fetch(`${H}ogcapi/collections/recintos/items?f=json&limit=800&bbox=${[b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map((x) => x.toFixed(6)).join(',')}`, { signal: ct.signal });
+    if (!r.ok) throw Error(r.status); const j = await r.json(); if (n !== nMapa) return;
+    fondo.clearLayers(); fondo.addData(j); for (const l of marcas.values()) l.bringToFront();
+    aviso((j.features || []).length ? '' : 'El SIGPAC no tiene recintos en esta zona.');
+  } catch (_) { if (n === nMapa) aviso(navigator.onLine === false ? 'Sin conexión: no se pueden cargar los recintos.' : 'El servicio del SIGPAC (FEGA) no contesta ahora mismo.', true); } finally { clearTimeout(reloj); }
 }
+$('#aviso').addEventListener('click', (e) => { if (e.target.id === 'otra') verRecintos(); });
 mapa.on('moveend', () => { clearTimeout(verRecintos.t); verRecintos.t = setTimeout(verRecintos, 250); });
 function anillos(wkt) { // POLYGON y MULTIPOLYGON → [[[lat,lng]…]…]
   return (String(wkt).match(/\([^()]+\)/g) || []).map((a) => a.slice(1, -1).split(',').map((p) => p.trim().split(/\s+/).map(Number)).map(([x, y]) => [y, x]));
