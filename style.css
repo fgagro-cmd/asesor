@@ -366,32 +366,34 @@ textarea.inp { height: auto; min-height: 76px; padding: 10px 12px; resize: verti
 @font-face { font-family: 'Inter'; font-weight: 700; src: url('vendor/fonts/inter-latin-700-normal.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Mono'; font-weight: 500; src: url('vendor/fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Mono'; font-weight: 600; src: url('vendor/fonts/ibm-plex-mono-latin-600-normal.woff2') format('woff2'); }
-.tcard { --c-ink: #232B1D; --c-soft: #5B6350; --c-pri: #34412A; --c-acc: #C08A3E; --c-warn: #AC4E2C; --c-line: #DCD5C2;
-  width: 400px; max-width: 100%; margin: 0 auto 14px; background: #FFFDF7; color: var(--c-ink); border-radius: 16px; overflow: hidden;
-  box-shadow: 0 10px 30px rgba(52,65,42,.16); border: 1px solid var(--c-line); font-family: 'Inter', sans-serif; line-height: 1.35; }
-.tcard .ch { background: var(--c-pri); color: #F5F1E6; padding: 20px 22px 18px; display: flex; justify-content: space-between; align-items: flex-start; }
-.tcard .marca { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.25rem; }
-.tcard .tipo { font-size: .7rem; opacity: .75; letter-spacing: .03em; }
-.tcard .fecha { font-family: 'IBM Plex Mono', monospace; font-size: .78rem; opacity: .85; margin-top: 3px; }
-.tcard .meta { padding: 18px 22px 6px; }
-.tcard .mr { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--c-line); }
-.tcard .mr:last-child { border-bottom: 0; }
-.tcard .mr .k { color: var(--c-soft); font-size: .82rem; }
-.tcard .mr .v { font-weight: 600; font-size: .86rem; text-align: right; }
-.tcard .st { padding: 14px 22px 4px; font-size: .78rem; font-weight: 600; color: var(--c-pri); display: flex; align-items: center; gap: 8px; }
-.tcard .st::before { content: ""; width: 14px; height: 3px; background: var(--c-acc); border-radius: 2px; display: inline-block; }
-.tcard .mix { padding: 0 22px; }
-.tcard .mi { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--c-line); }
-.tcard .mi:last-child { border-bottom: 0; }
-.tcard .mn { width: 22px; height: 22px; border-radius: 50%; background: var(--c-pri); color: #fff; font-family: 'IBM Plex Mono', monospace; font-size: .72rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.tcard .mname { flex: 1; font-size: .87rem; font-weight: 600; }
-.tcard .mb { font-family: 'IBM Plex Mono', monospace; font-size: .65rem; font-weight: 600; background: #EFEADB; color: var(--c-pri); padding: 2px 6px; border-radius: 5px; flex-shrink: 0; }
-.tcard .md { font-family: 'IBM Plex Mono', monospace; font-size: .8rem; font-weight: 600; flex-shrink: 0; }
-.tcard .note { font-size: .7rem; color: var(--c-soft); padding: 2px 22px 14px; }
-.tcard .plazo { display: inline-flex; background: #F6E7DF; color: var(--c-warn); font-size: .8rem; font-weight: 600; padding: 6px 12px; border-radius: 20px; margin: 10px 22px 4px; }
-.tcard .bx { margin: 4px 22px 4px; padding: 12px 14px; background: #F7F4EA; border-left: 3px solid var(--c-acc); border-radius: 6px; font-size: .82rem; line-height: 1.45; white-space: pre-wrap; }
-.tcard .bx.obs { border-left-color: #4C5D3D; }
-.tcard .cf { margin-top: 14px; padding: 12px 22px 18px; border-top: 1px solid var(--c-line); font-size: .72rem; color: var(--c-soft); display: flex; justify-content: space-between; }
+.rt{width:400px;max-width:100%;margin:0 auto 14px;background:#fff;color:#1d2b22;font-family:'Inter',sans-serif;font-size:14px;line-height:1.4;padding:18px 16px 14px;overflow:hidden}
+.rt *{box-sizing:border-box;margin:0}
+.rt-cab{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:11px}
+.rt-marca{font-weight:700;font-size:24px;line-height:1.15;color:#1f5f3b;padding-right:12px;flex:1;min-width:0}
+.rt-marca img{display:block;max-width:min(160px,100%);max-height:54px}
+.rt-der{text-align:right;flex-shrink:0}
+.rt-tipo{font-size:9.5px;font-weight:600;letter-spacing:.6px;color:#5d7a68}
+.rt-fecha{font-size:23px;font-weight:700;line-height:1.2;color:#1f5f3b}
+.rt-banda{height:5px;background:linear-gradient(90deg,#1f5f3b 0%,#3f9a64 60%,#a8d5b8 100%)}
+.rt-datos{display:flex;flex-wrap:wrap;justify-content:space-between;padding-top:12px}
+.rt-dato{width:calc(50% - 4px);background:#f1f7f3;border-radius:9px;padding:8px 11px;margin-bottom:8px}
+.rt-dato.ancho{width:100%}
+.rt-k{font-size:9.5px;font-weight:600;letter-spacing:.5px;color:#5d7a68}
+.rt-v{font-size:15.5px;font-weight:600;line-height:1.3}
+.rt-plazo{display:flex;justify-content:space-between;align-items:center;background:#fff4d6;color:#7a5200;border-radius:9px;padding:9px 12px;font-weight:600}
+.rt-plazo b{font-size:21px;font-weight:700;line-height:1.2;text-align:right;padding-left:12px}
+.rt-t{display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;letter-spacing:.5px;color:#1f5f3b;padding:15px 0 6px}
+.rt-fila{display:flex;align-items:center;background:#f6faf7;margin-bottom:3px;padding:10px 12px 10px 10px}
+.rt-n{width:28px;height:28px;line-height:28px;border-radius:14px;background:#1f5f3b;color:#fff;text-align:center;font-weight:700;font-size:15px;flex-shrink:0;margin-right:11px}
+.rt-p{flex:1;font-size:16px;font-weight:600;line-height:1.25;padding-right:10px;overflow-wrap:anywhere}
+.rt-reg{font-size:11px;font-weight:400;color:#5d7a68;padding-top:3px}
+.rt-d{font-size:22px;font-weight:700;line-height:1.1;white-space:nowrap;color:#1f5f3b}
+.rt-d span{font-size:15px;font-weight:600}
+.rt-caja{background:#f6faf7;border-left:5px solid #3f9a64;padding:10px 13px;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.rt-pie{font-size:10.5px;line-height:1.45;color:#5d7a68;padding-top:12px}
+.sheet .rt{border:1px solid #dbe8df}
+.ajlogo{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.ajlogo img{display:block;max-width:200px;max-height:70px}
 .imgres img { width: 100%; border-radius: 12px; display: block; margin-bottom: 10px; box-shadow: var(--shadow); }
 #render { position: fixed; left: -10000px; top: 0; width: 400px; }
 
@@ -733,7 +735,6 @@ body.partida { height: 100vh; min-height: 0; overflow: hidden; display: flex; fl
 .rgd div { font-size: 13px; white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; }
 .rgk { display: flex; gap: 18px; font-size: 13.5px; }
 .rgk a { color: var(--brand); padding: 6px 0; }
-.tcard .mreg { font-size: .68rem; font-weight: 400; color: var(--c-soft); margin-top: 2px; line-height: 1.35; }
 
 /* ---------- Sanidad › GAIA: buscador del Registro (2.6.0) ---------- */
 .seg.san { grid-auto-columns: auto; }
