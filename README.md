@@ -218,6 +218,11 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - **Ajustes › Recomendaciones de tratamiento › Elegir logo**: sale en la cabecera en lugar del nombre. Se guarda reducido en los ajustes y llega solo a los otros aparatos. Nunca va en este repositorio.
 - Los tratamientos guardados no cambian y el script de la hoja es el mismo.
 
+## Materia activa con concentración (2.8.1)
+- La materia activa sale con la concentración del Registro: «Oxicloruro de cobre 38%». En difusores y similares, con su unidad (g, mg). Con varias, cada una lleva la suya.
+- Lo guardado sin ella (catálogo y recetas) se completa solo una vez en cada aparato, después de juntarse con la hoja. Lo que no coincide con el nombre del Registro no se toca.
+- El script de la hoja es el mismo. Gestión fincas lo recibe con la receta.
+
 ## Mapa de recintos (`recintos/`)
 
 Página aparte: https://fgagro-cmd.github.io/asesor/recintos/. Saca los recintos SIGPAC de un cliente para el panel «Cuadernos de campo»: con el nº de expediente de su PAC, o buscando la parcela y pinchando en el mapa. También completa los recintos de un fichero del visor SIGPAC (XML) o de una lista pegada. Da recinto, cultivo, superficie, riego, zona vulnerable y uso; se copia o se guarda en un fichero.

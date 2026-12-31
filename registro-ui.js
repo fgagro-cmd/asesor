@@ -40,7 +40,7 @@ const RG = (() => {
 
   /* ---------- Qué producto es ---------- */
   const enCat = (nombre) => state.productos.find((x) => N(x.nombre) === N(nombre)) || {};
-  const bonita = (g) => { const t = G.materia(g).toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  const bonita = G.conMateria;
   function quien(p) {
     const nom = String(p.nombre || '').trim(); if (!nom) return { e: 'vacio' };
     if (p.busca && G.listo()) return { e: 'busca' };
@@ -184,10 +184,25 @@ const RG = (() => {
   }
   /* Se recuerda en el catálogo qué producto del Registro es */
   function recordar(pc, p, x) { if (x.reg) { pc.reg = x.reg; if (x.ma) pc.ma = x.ma; if (x.com) pc.com = x.com; else delete pc.com; } else if (p.no) { pc.reg = 'no'; delete pc.ma; delete pc.com; } }
+  /* 2.8.1: lo guardado antes sin concentración se completa una vez por aparato (catálogo y recetas). Se llama ya juntado con la hoja, para no pisar cambios de otro aparato */
+  let completando = false;
+  async function completar() {
+    if (completando) return; completando = true;
+    try {
+      if (await dbGet('materiaConc')) return;
+      const con = (x) => x.reg && x.reg !== 'no', lista = (s) => [...s.productos, ...s.trat.flatMap((t) => t.prods || [])].filter(con);
+      if (lista(state).length) {
+        if (!(await asegurar())) return;
+        const cambia = (x) => G.completaMa(x.ma, x.reg) !== (x.ma || '');
+        if (lista(state).some(cambia) && !commit((s) => { for (const x of lista(s)) if (cambia(x)) x.ma = G.completaMa(x.ma, x.reg); }, { render: false })) return;
+      }
+      await dbSet('materiaConc', 1);
+    } catch (e) { console.warn('Materia activa:', e); } finally { completando = false; }
+  }
   /* Detalle de la receta: la revisión, solo para él (no sale en la imagen) */
   function bloque(t) {
     const xs = (t.prods || []).filter((p) => p.rev); if (!xs.length) return '';
     return `<details class="more"><summary>Revisión con el Registro (no sale en la imagen)</summary>${xs.map((p) => `<div class="box"><b>${esc(p.nombre)} · ${esc(p.reg)}</b>${p.uso ? `<div class="small">${esc(p.uso)}</div>` : ''}<div>${esc(p.rev)}</div>${p.mot ? `<div><b>Motivo:</b> ${esc(p.mot)}</div>` : ''}</div>`).join('')}</details>`;
   }
-  return { asegurar, actualizar, zonas, conectar, pintar, lista: lista_para_guardar, extra, recordar, bloque, pie };
+  return { asegurar, actualizar, completar, zonas, conectar, pintar, lista: lista_para_guardar, extra, recordar, bloque, pie };
 })();

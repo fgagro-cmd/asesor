@@ -135,7 +135,7 @@ const CUI = (() => {
     RG.asegurar().then(() => { if (f && f.rid === rid && sheetOpen) { usos(); pintar(); } });
   }
   /* Con un solo uso autorizado posible no hay nada que elegir */
-  function usos() { if (G.listo()) for (const p of f.prods) { const g = p.fito && G.producto(p.reg); if (g && !p.uso) { const l = G.usosPara(g, NOM.corto('cultivo', f.cultivo)).si; if (l.length === 1) p.uso = l[0].clave; } } }
+  function usos() { if (G.listo()) for (const p of f.prods) { const g = p.fito && G.producto(p.reg); if (g) p.ma = G.completaMa(p.ma, p.reg); if (g && !p.uso) { const l = G.usosPara(g, NOM.corto('cultivo', f.cultivo)).si; if (l.length === 1) p.uso = l[0].clave; } } }
   function calcular() { const c = parseNum(f.caldo); for (const p of f.prods) if (!p.man) p.cant = fmt(CU.cantidad(c, p.d, p.du)); }
   function revisa(p) {
     if (!p.fito || !p.reg.trim() || !G.listo()) return null;
@@ -221,7 +221,7 @@ const CUI = (() => {
         const p = f.prods[+i.dataset.i];
         if (c === 'nofito') { p.fito = !t.checked; p.ab = true; $('[data-c="reg"]', i).disabled = !p.fito; } else p[c] = t.value;
         if (c === 'cant') p.man = t.value.trim() !== '';
-        if (c === 'reg') { const g = G.listo() && G.producto(p.reg); p.ma = g ? G.materia(g) : ''; p.uso = ''; p.av = ''; usos(); }
+        if (c === 'reg') { const g = G.listo() && G.producto(p.reg); p.ma = g ? G.conMateria(g) : ''; p.uso = ''; p.av = ''; usos(); }
         if (c === 'nombre' && !p.orig) p.orig = f.rec.prods.some((x) => N(x.nombre) === N(p.nombre)) ? '' : (AL.ordenMezcla(f.rec.prods)[+i.dataset.i] || {}).nombre || '';
         return pintar();
       }

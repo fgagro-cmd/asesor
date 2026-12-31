@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.8.1';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -418,6 +418,7 @@ async function runSync() {
   } finally {
     syncRunning = false; saveSync(); renderStatus();
     if (sync.dirty && !sync.lastError) { clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync(), 800); }
+    if (!sync.lastError) RG.completar();
     CUI.refrescar({ auto: true }); // cuadernos de campo de los clientes: van aparte, en su propia hoja
   }
 }
@@ -1879,7 +1880,7 @@ function editarProducto(id) {
     if (N(reg) === 'no') { reg = 'no'; ma = ''; }
     else if (reg !== (p.reg || '')) {
       ma = '';
-      if (reg) { if (!(await RG.asegurar())) return toast('Hace falta conexión para comprobar el nº de registro', true); const g = GAIA.producto(reg) || GAIA.producto('ES-' + reg.padStart(5, '0')); if (!g) return toast('Ese nº no está en el Registro', true); reg = g.reg; }
+      if (reg) { if (!(await RG.asegurar())) return toast('Hace falta conexión para comprobar el nº de registro', true); const g = GAIA.producto(reg) || GAIA.producto('ES-' + reg.padStart(5, '0')); if (!g) return toast('Ese nº no está en el Registro', true); reg = g.reg; ma = GAIA.conMateria(g); }
     }
     if (state.productos.some((x) => x.id !== id && N(x.nombre) === N(nombre))) return toast('Ya hay un producto con ese nombre', true);
     commit((s) => { const x = s.productos.find((y) => y.id === id); x.nombre = nombre; x.tipo = $('#peT', body).value; x.mid = $('#peM', body).value || null; if (reg) x.reg = reg; else delete x.reg; if (reg && ma) x.ma = ma; else delete x.ma; if (reg !== p.reg) delete x.com; });
@@ -2737,6 +2738,7 @@ async function init() {
   setInterval(() => { if (!document.hidden) { refreshPlanes({ auto: true }); runSync(); } }, 3 * 60000);
   alVolver();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!syncOn()) setTimeout(RG.completar, 4000); // con la hoja conectada, se hace al terminar de juntar
   setTimeout(RG.actualizar, 5000); // datos del Registro del MAPA, en segundo plano
 }
 init();
