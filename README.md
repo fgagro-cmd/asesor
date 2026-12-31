@@ -213,6 +213,11 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 3. En el desplegable de funciones elige **probarCuaderno** → **Ejecutar**. Debe terminar en «Todo bien».
 4. **Implementar → Gestionar implementaciones** → lápiz ✏ → Versión: **Nueva versión** → **Implementar**. La dirección no cambia.
 
+## Imagen de la recomendación (2.8.0)
+- Diseño nuevo, a juego con el PDF de los planes de abonado: datos arriba, plazo de seguridad destacado y dosis en grande. Ya no salen las siglas de formulación; el orden de mezcla es el mismo.
+- **Ajustes › Recomendaciones de tratamiento › Elegir logo**: sale en la cabecera en lugar del nombre. Se guarda reducido en los ajustes y llega solo a los otros aparatos. Nunca va en este repositorio.
+- Los tratamientos guardados no cambian y el script de la hoja es el mismo.
+
 ## Mapa de recintos (`recintos/`)
 
 Página aparte: https://fgagro-cmd.github.io/asesor/recintos/. Saca los recintos SIGPAC de un cliente para el panel «Cuadernos de campo»: con el nº de expediente de su PAC, o buscando la parcela y pinchando en el mapa. También completa los recintos de un fichero del visor SIGPAC (XML) o de una lista pegada. Da recinto, cultivo, superficie, riego, zona vulnerable y uso; se copia o se guarda en un fichero.

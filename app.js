@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.8.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1473,6 +1473,26 @@ function comprimir(file) {
     img.src = url;
   });
 }
+/* Logo de las recomendaciones: reducido, porque viaja en la copia a los otros aparatos */
+function comprimirLogo(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      let d = '';
+      for (const max of [480, 360, 240]) {
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        const png = c.toDataURL('image/png'), jpg = c.toDataURL('image/jpeg', 0.88);
+        d = png.length <= 60000 ? png : jpg;
+        if (d.length <= 60000) break;
+      }
+      URL.revokeObjectURL(url); res(d);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('imagen')); };
+    img.src = url;
+  });
+}
 async function guardarVisita() {
   const b = fv;
   if (!b.cli) return toast('Elige el cliente', true);
@@ -1727,21 +1747,21 @@ function guardarTrat() {
   reopen(() => abrirTrat(id, !editado));
 }
 
-/* ---------- Tarjeta (imagen para WhatsApp) ---------- */
+/* ---------- Tarjeta (imagen para WhatsApp), con el diseño de los planes de abonado ---------- */
 function cardHTML(t) {
-  const marca = (state.ajustes.marca || '').trim();
+  const marca = (state.ajustes.marca || '').trim(), logo = state.ajustes.logo || '';
   const cli = t.cliNomTmp || (t.cli ? nomCli(t.cli) : '');
   const prods = AL.ordenMezcla(t.prods);
-  const mr = (k, v) => (v ? `<div class="mr"><span class="k">${k}</span><span class="v">${esc(v)}</span></div>` : '');
-  const meta = mr('Cliente', cli) + mr('Finca / parcela', t.finNom) + mr('Cultivo', t.cultivo) + mr('Problema', t.problema);
-  return `<div class="tcard"><div class="ch"><div>${marca ? `<div class="marca">${esc(marca)}</div>` : ''}<div class="tipo">Recomendación de tratamiento</div></div><div class="fecha">${fF(t.fecha)}</div></div>
-    ${meta ? `<div class="meta">${meta}</div>` : ''}
-    ${prods.length ? `<div class="st">Orden de mezclado — dosis /1000 L de caldo</div><div class="mix">${prods.map((p, i) => `<div class="mi"><div class="mn">${i + 1}</div><div class="mname">${esc(p.nombre)}${p.reg ? `<div class="mreg">${esc(RG.pie(p))}</div>` : ''}</div><div class="mb">${AL.formInfo(p.tipo).badge}</div><div class="md">${esc(AL.dosisTxt(p))}</div></div>`).join('')}</div>
-      <div class="note">Orden orientativo según tipo de formulación · verifica compatibilidad de etiqueta antes de mezclar.${prods.some((p) => p.reg) ? ' Nº de registro: Registro de Productos Fitosanitarios (MAPA).' : ''}</div>` : ''}
-    ${t.plazo ? `<div class="plazo">Plazo de seguridad: ${esc(t.plazo)}</div>` : ''}
-    ${t.cond ? `<div class="st">Condiciones de aplicación</div><div class="bx">${esc(t.cond)}</div>` : ''}
-    ${t.obs ? `<div class="st">Observaciones</div><div class="bx obs">${esc(t.obs)}</div>` : ''}
-    <div class="cf"><span>${esc(marca)}</span><span>Uso exclusivo del destinatario</span></div></div>`;
+  const datos = [['CLIENTE', cli], ['FINCA', t.finNom], ['CULTIVO', t.cultivo], ['PROBLEMA', t.problema]].filter((d) => d[1]);
+  const dato = ([k, v], i) => `<div class="rt-dato${datos.length % 2 && i === datos.length - 1 ? ' ancho' : ''}"><div class="rt-k">${k}</div><div class="rt-v">${esc(v)}</div></div>`;
+  const dosis = (p) => (String(p.dv || '').trim() ? `${esc(String(p.dv).trim())} <span>${esc(AL.unidad(p.du))}</span>` : '');
+  return `<div class="rt"><div class="rt-cab"><div class="rt-marca">${logo ? `<img src="${esc(logo)}" alt="${esc(marca)}">` : esc(marca)}</div><div class="rt-der"><div class="rt-tipo">RECOMENDACIÓN DE TRATAMIENTO</div><div class="rt-fecha">${fF(t.fecha)}</div></div></div><div class="rt-banda"></div>
+    ${datos.length ? `<div class="rt-datos">${datos.map(dato).join('')}</div>` : ''}
+    ${t.plazo ? `<div class="rt-plazo"><span>Plazo de seguridad</span><b>${esc(t.plazo)}</b></div>` : ''}
+    ${prods.length ? `<div class="rt-t"><span>ORDEN DE MEZCLA</span><span>DOSIS POR 1000 L</span></div>${prods.map((p, i) => `<div class="rt-fila"><div class="rt-n">${i + 1}</div><div class="rt-p">${esc(p.nombre)}${p.reg ? `<div class="rt-reg">${esc(RG.pie(p))}</div>` : ''}</div><div class="rt-d">${dosis(p)}</div></div>`).join('')}` : ''}
+    ${t.cond ? `<div class="rt-t"><span>CONDICIONES DE APLICACIÓN</span></div><div class="rt-caja">${esc(t.cond)}</div>` : ''}
+    ${t.obs ? `<div class="rt-t"><span>OBSERVACIONES</span></div><div class="rt-caja">${esc(t.obs)}</div>` : ''}
+    <div class="rt-pie">${prods.length ? 'Orden orientativo según tipo de formulación: verifica la compatibilidad en la etiqueta antes de mezclar. ' : ''}${prods.some((p) => p.reg) ? 'Nº de registro: Registro de Productos Fitosanitarios (MAPA). ' : ''}Uso exclusivo del destinatario.</div></div>`;
 }
 function textoWhatsapp(t) {
   const marca = (state.ajustes.marca || '').trim(), L = [];
@@ -1763,6 +1783,7 @@ async function crearImagen(t) {
   await cargarScript('vendor/html2canvas.min.js');
   const r = $('#render'); r.innerHTML = cardHTML(t);
   try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) { /* nada */ }
+  for (const i of $$('img', r)) { try { await i.decode(); } catch (_) { i.replaceWith(state.ajustes.marca || ''); } } // logo ilegible: sale el nombre
   const canvas = await window.html2canvas(r.firstElementChild, { scale: 3, backgroundColor: null, logging: false });
   r.innerHTML = '';
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
@@ -1949,6 +1970,8 @@ function abrirAjustes() {
       <div class="actions"><button class="btn" id="ajSin">Revisar enlaces</button></div>
       <h3>Recomendaciones de tratamiento</h3>
       <label class="fld"><span>Marca / firma de la tarjeta</span><input type="text" id="ajMarca" value="${esc(state.ajustes.marca || '')}" placeholder="FG Agro"></label>
+      ${state.ajustes.logo ? `<div class="ajlogo"><img src="${esc(state.ajustes.logo)}" alt="Logo de la recomendación"></div>` : '<p class="small">Sin logo: en la imagen sale el nombre de arriba.</p>'}
+      <div class="actions${state.ajustes.logo ? ' two' : ''}"><label class="btn" style="display:grid;place-items:center">${state.ajustes.logo ? 'Cambiar logo' : 'Elegir logo'}<input type="file" id="ajLogo" accept="image/*" hidden></label>${state.ajustes.logo ? '<button class="btn" id="ajLogoQ">Quitar logo</button>' : ''}</div>
       <div class="actions two"><button class="btn" id="ajProd">Productos (${state.productos.length})</button><button class="btn" id="ajPlant">Plantillas (${state.plantillas.length})</button></div>
       <h3>Informes en PDF</h3>
       <p class="small">La cabecera lleva la marca de arriba. Estos datos salen al pie de cada página (si los dejas vacíos, no sale nada).</p>
@@ -1976,6 +1999,13 @@ function abrirAjustes() {
       tm.horasLluvia = n; saveTm(); renderAll(); toast('Guardado');
     };
     $('#ajMarca', body).onchange = (e) => commit((s) => { s.ajustes.marca = e.target.value.trim(); });
+    $('#ajLogo', body).onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      let logo; try { logo = await comprimirLogo(f); } catch (_) { return toast('Esa imagen no se pudo leer', true); }
+      if (commit((s) => { s.ajustes.logo = logo; }, { render: false })) { redrawSheet(); toast('Logo guardado'); }
+    };
+    const lq = $('#ajLogoQ', body);
+    if (lq) lq.onclick = () => { commit((s) => { s.ajustes.logo = ''; }, { render: false }); redrawSheet(); toast('Logo quitado'); };
     [['#ajInfT', 'infTitular'], ['#ajInfTel', 'infTelefono'], ['#ajInfMail', 'infEmail'], ['#ajInfNota', 'notaExtracto']].forEach(([sel, k]) => { $(sel, body).onchange = (e) => { commit((s) => { s.ajustes[k] = e.target.value.trim(); }, { render: false }); toast('Guardado'); }; });
     $('#ajProd', body).onclick = () => reopen(abrirProductos);
     $('#ajPlant', body).onclick = () => reopen(abrirPlantillas);
