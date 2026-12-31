@@ -21,6 +21,12 @@ function cargar(lector) {
 const listo = () => !!P;
 const producto = (reg) => { const i = P && sq(reg) ? porReg.get(sq(reg)) : undefined; return i === undefined ? null : P[i]; };
 const materia = (p) => p.sustancias.map((s) => s[0]).filter(Boolean).join(' + ');
+/* «Oxicloruro de cobre 38%»: cada sustancia con su concentración y la unidad del Registro (casi siempre %; en difusores, mg o g) */
+const concentracion = (s) => { const n = s[2], u = String(s[3] || '').trim(); return u.startsWith('%') ? (n > 0 ? es(n, 6) + '%' : '') : n > 0 && u && !/10E/i.test(u) ? `${es(n, 6)} ${u}` : u; };
+const conMateria = (p) => { const t = p.sustancias.filter((s) => s[0]).map((s) => `${s[0].trim().toLowerCase()} ${concentracion(s)}`.trim()).join(' + '); return t.charAt(0).toUpperCase() + t.slice(1); };
+/* Materia activa ya guardada → la misma con concentración. Si no es exactamente la del Registro (la escribiste tú), no se toca */
+const completaMa = (ma, reg) => { const p = producto(reg); return p && (!sq(ma) || sq(ma) === sq(materia(p))) ? conMateria(p) : ma || ''; };
+const mismaMa = (txt, ms) => String(txt || '').split(' + ').map(sq).some((x) => ms.some((m) => x === m || (x.startsWith(m) && /^\d/.test(x.slice(m.length)))));
 const sinPar = (s) => String(s || '').replace(/\([^)]*\)/g, ' ');
 
 /* Busca por nombre, denominación común, nº de registro o sustancia. Los vigentes primero. */
@@ -166,7 +172,7 @@ function revisar(x) {
     else if (na != null) mete(k > na ? 'mal' : 'ok', x.receta ? `Con esta, ${k} ${k === 1 ? 'receta' : 'recetas'} este año en esta finca y cultivo; máximo ${na} ${na === 1 ? 'aplicación' : 'aplicaciones'}.` : `Aplicación ${k} de ${na} este año en esta finca y cultivo.`);
     else if (String(d.aplic || '').trim()) mete('mira', `Aplicaciones, según el Registro: ${d.aplic}. Llevas ${k} con esta${k365 > k ? ` este año y ${k365} en los últimos 365 días` : ''}.`);
     if (mis.length && x.fecha) { const ult = mis.map((y) => y.fecha).sort().pop(), dd = Math.round((new Date(x.fecha) - new Date(ult)) / 864e5); if (ni) mete(dd < ni ? 'mal' : 'ok', `${dd} días desde la anterior (${f2(ult)}); mínimo ${ni}.`); else if (/\d/.test(d.intervalo || '')) mete('mira', `Intervalo, según el Registro: ${d.intervalo}. Van ${dd} días desde el ${f2(ult)}.`); }
-    const ms = p.sustancias.map((s) => sq(s[0])).filter(Boolean), otros = [...new Set(pre.filter((y) => sq(y.reg) !== sq(p.reg) && (producto(y.reg) ? producto(y.reg).sustancias.map((s) => sq(s[0])) : [sq(y.ma)]).some((m) => m && ms.includes(m))).map((y) => `${y.nombre} (${f2(y.fecha)})`))];
+    const ms = p.sustancias.map((s) => sq(s[0])).filter(Boolean), otros = [...new Set(pre.filter((y) => sq(y.reg) !== sq(p.reg) && (producto(y.reg) ? producto(y.reg).sustancias.some((s) => s[0] && ms.includes(sq(s[0]))) : mismaMa(y.ma, ms))).map((y) => `${y.nombre} (${f2(y.fecha)})`))];
     if (otros.length) mete('mira', `Misma materia activa en los últimos 365 días aquí: ${otros.join(', ')}. Mira si cuentan juntas.`);
   } else mete('mira', 'No he podido leer las condiciones y el nº de aplicaciones.');
   // Plazo de seguridad
@@ -177,5 +183,5 @@ function revisar(x) {
 }
 /* Para el buscador de Asesor: los datos tal cual y la clave con la que se guarda un uso */
 const claveDe = (u) => `${U.cultivos[u[0]][1].trim()} · ${U.plagas[u[1]][1].trim()} (${dosisTxt(u)})`;
-raiz.GAIA = { datos: () => ({ P, U, M }), clave: claveDe, cargar, notaDe, listo, meta: () => M, producto, materia, buscar, exacto, usosPara, detalle, revisar, plazoDias, cultivos, sq, f2, topeHa, maxAplic, minInter, unidad, ficha: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/DetalleProducto/${encodeURIComponent(p.id)}`, pdf: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/ExportFichaProductoPdfGet?idProducto=${encodeURIComponent(p.id)}` };
+raiz.GAIA = { datos: () => ({ P, U, M }), clave: claveDe, cargar, notaDe, listo, meta: () => M, producto, materia, conMateria, completaMa, buscar, exacto, usosPara, detalle, revisar, plazoDias, cultivos, sq, f2, topeHa, maxAplic, minInter, unidad, ficha: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/DetalleProducto/${encodeURIComponent(p.id)}`, pdf: (p) => `https://servicio.mapa.gob.es/regfiweb/Productos/ExportFichaProductoPdfGet?idProducto=${encodeURIComponent(p.id)}` };
 })(typeof window !== 'undefined' ? window : globalThis);
