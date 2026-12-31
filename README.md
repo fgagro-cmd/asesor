@@ -35,7 +35,7 @@ Los meses de inicio son una propuesta; los umbrales llevan su fuente y en olivo 
 
 - Al elegir un producto en una receta, la app pone su **nº de registro** y su materia activa. Si el nombre es una materia activa o hay varios, se elige una vez y se recuerda en el catálogo (en todos los aparatos). Los que no son fitosanitarios se marcan una vez.
 - Se elige el **uso autorizado** (cultivo y plaga) y se comparan dosis, plazo de seguridad y nº de recetas del año en esa finca y cultivo. Como la dosis va por 1000 L, con los topes por hectárea se dice hasta cuántos L de caldo/ha se puede llegar.
-- Si algo no cuadra, avisa y pide el **motivo** para guardar. El plazo de seguridad se rellena solo si está vacío.
+- Si algo no cuadra, avisa y pide el **motivo** para guardar. El plazo de seguridad se rellena solo (ver 2.8.2).
 - El nº de registro sale en la **imagen**, en el texto para WhatsApp, en los informes y en el Excel. La revisión y el motivo no salen en la imagen: están en el detalle de la receta.
 - En la hoja «Asesor» › Tratamientos hay 5 columnas nuevas **después** de «ID tratamiento» (Nº registro, Materia activa, Uso autorizado, Revisión con el Registro, Motivo si no cuadra). No hay que tocar el script.
 - Las recetas anteriores a la 2.5.0 no cambian mientras no se editen.
@@ -222,6 +222,13 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - La materia activa sale con la concentración del Registro: «Oxicloruro de cobre 38%». En difusores y similares, con su unidad (g, mg). Con varias, cada una lleva la suya.
 - Lo guardado sin ella (catálogo y recetas) se completa solo una vez en cada aparato, después de juntarse con la hoja. Lo que no coincide con el nombre del Registro no se toca.
 - El script de la hoja es el mismo. Gestión fincas lo recibe con la receta.
+
+## Plazo de seguridad automático (2.8.2)
+- El plazo sale del Registro con solo elegir producto y cultivo, sin esperar a elegir el uso autorizado. Con varios productos se pone el más largo; si en todos «no procede», se escribe eso.
+- Si un producto tiene plazos distintos según la plaga, se pone el más largo y se avisa: al elegir el uso se afina.
+- Si el de algún producto no está claro (texto con condiciones, producto sin identificar o sin uso para ese cultivo), se deja vacío y se dice cuál es. No se adivina.
+- Lo que escribes a mano no se cambia; si es más corto que el del Registro, avisa y ofrece ponerlo.
+- Las recetas guardadas no cambian y el script de la hoja es el mismo.
 
 ## Mapa de recintos (`recintos/`)
 

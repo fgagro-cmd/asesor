@@ -112,12 +112,7 @@ const RG = (() => {
   function pintar() {
     const body = $('.sheet-body', sheetRoot); if (!body || !ft || !$('#tfProds', body)) return;
     const qs = ft.prods.map((p, i) => { const q = quien(p); pon($(`[data-rh="${i}"]`, body), cabecera(p, i, q)); return q; });
-    // Plazo de seguridad: si está vacío, se pone el más largo de los usos elegidos
-    let max = 0;
-    qs.forEach((q, i) => { if (q.e !== 'si' || !ft.prods[i].uso) return; const u = [...G.usosPara(q.g, ft.cultivo).si, ...G.usosPara(q.g, ft.cultivo).no].find((x) => x.clave === ft.prods[i].uso); const d = u ? G.plazoDias(u.plazo) : 0; if (d > max) max = d; });
-    const inp = $('#tfPlazo', body), auto = max ? max + (max === 1 ? ' día' : ' días') : '';
-    if (inp && document.activeElement !== inp && (!inp.value.trim() || inp.value === ft.plazoA) && inp.value !== auto) { inp.value = auto; ft.plazo = auto; ft.plazoA = auto; }
-    const h = $('#tfPlazoH', body); if (h) h.hidden = !(auto && inp.value === auto && ft.plazoA === auto);
+    if (G.listo()) pintarPlazo(body);
     let falta = false;
     qs.forEach((q, i) => {
       const p = ft.prods[i]; let html = ''; p.mal = false;
@@ -136,13 +131,60 @@ const RG = (() => {
     if (f) { const mt = G.listo() && G.meta(), viejo = mt && (new Date(hoy()) - new Date(mt.fecha)) / 864e5 > 21; f.textContent = mt ? `Revisado con el Registro del MAPA a ${G.f2(mt.fecha)}${viejo ? ': son datos antiguos, abre la app con conexión' : ''}. Comprueba siempre ficha y etiqueta.` : ''; }
     return !falta;
   }
+  /* ---------- Plazo de seguridad automático (2.8.2) ----------
+     Sale del producto y el cultivo, sin esperar a que se elija el uso: casi todos los productos tienen un único plazo por cultivo.
+     Con varios productos manda el más largo. Si el de alguno no está claro, se deja vacío y se dice por qué: un plazo corto de más es peor que ninguno. */
+  const NOPROC = /^(n\.?\s*[pa]\.?|n\/a|no\s+procede|no\s+relevante)$/i;
+  const diasTxt = (n) => n + (n === 1 ? ' día' : ' días');
+  /* → { op: [días o -1 si no procede], uso } o { duda: texto } */
+  function plazoDe(p, g) {
+    const l = G.usosPara(g, ft.cultivo), us = p.uso ? [...l.si, ...l.no].filter((u) => u.clave === p.uso) : l.si;
+    if (!us.length) return { duda: p.uso ? 'el uso elegido ya no está en el Registro' : !l.cultivos.length ? (String(ft.cultivo || '').trim() ? 'no reconozco el cultivo: elige el uso autorizado' : 'falta el cultivo') : 'sin uso autorizado para ' + ft.cultivo };
+    // Se miran todas las filas del Registro: puede haber dos iguales salvo en el plazo
+    const { P, U } = G.datos(), cl = new Set(us.map((u) => u.clave)), txt = [...new Set(U.usos[P.indexOf(g)].filter((u) => cl.has(G.clave(u))).map((u) => U.plazos[u[5]].trim()))];
+    const op = [], raros = [];
+    for (const t of txt) { const d = G.plazoDias(t); if (d != null) op.push(d); else if (NOPROC.test(t)) op.push(-1); else raros.push(t); }
+    if (raros.length) return { duda: !p.uso && txt.length > 1 ? 'depende del uso: elígelo' : raros[0] ? `el Registro dice «${raros.join(' / ')}»` : 'el Registro no lo indica' };
+    return { op: [...new Set(op)].sort((a, b) => a - b) };
+  }
+  function plazoReceta() {
+    const dudas = [], varios = []; let max = null, min = null, manda = '';
+    for (const p of ft.prods) {
+      const q = quien({ ...p, busca: false }); if (['vacio', 'no', 'aparte'].includes(q.e)) continue;
+      const r = q.e === 'si' ? plazoDe(p, q.g) : { duda: q.e === 'fuera' ? 'su nº no está en el Registro' : 'elige abajo qué producto es' };
+      if (r.duda) { dudas.push(`${p.nombre}: ${r.duda}`); continue; }
+      const hi = r.op[r.op.length - 1]; if (r.op.length > 1) varios.push(`${p.nombre}: ${r.op.map((d) => (d < 0 ? 'no procede' : diasTxt(d))).join(' o ')}`);
+      if (max === null || hi > max) { max = hi; manda = p.nombre; }
+      if (min === null || r.op[0] > min) min = r.op[0];
+    }
+    return { dudas, varios, max, min, manda, auto: max === null || dudas.length ? '' : max < 0 ? 'No procede' : diasTxt(max) };
+  }
+  function pintarPlazo(body) {
+    const inp = $('#tfPlazo', body), h = $('#tfPlazoH', body), r = plazoReceta(), { auto } = r; if (!inp) return;
+    const suyo = () => inp.value.trim(), num = () => G.plazoDias(suyo());
+    // Al repetir una receta o cargar una plantilla, si el plazo es el del Registro sigue siendo automático
+    if (ft.plazoA === undefined && auto && suyo() && (N(suyo()) === N(auto) || (num() !== null && num() === r.max))) ft.plazoA = inp.value;
+    if (document.activeElement !== inp && (!suyo() || inp.value === ft.plazoA)) {
+      if (!(auto && num() !== null && num() === r.max)) inp.value = auto;
+      ft.plazo = ft.plazoA = inp.value;
+    }
+    let t = '', mal = false;
+    if (r.dudas.length) { mal = !suyo(); t = (suyo() ? 'Comprueba el plazo. ' : 'Plazo sin poner. ') + r.dudas.join('. ') + '.' + (r.max > 0 ? ` El resto pide ${diasTxt(r.max)}.` : ''); }
+    else if (auto) {
+      const v = r.varios.length ? ` Según el uso, ${r.varios.join('; ')}: elige el uso para afinarlo.` : '';
+      if (inp.value === ft.plazoA) t = (ft.prods.filter((p) => p.nombre).length > 1 && r.max > 0 ? `Según el Registro: el más largo, por ${r.manda}.` : 'Según el Registro.') + ' Puedes cambiarlo.' + v;
+      else { mal = r.min > 0 && (num() === null || num() < r.min); t = `Lo has puesto tú. El Registro ${r.max < 0 ? 'dice «no procede»' : 'pide ' + auto}.${v}`; }
+    }
+    if (h) { h.hidden = !t; h.classList.toggle('warn', mal); pon(h, esc(t) + (auto && t && inp.value !== ft.plazoA ? ` <button type="button" class="lk" data-rp="1">Poner ${esc(auto)}</button>` : '')); }
+  }
   const zonas = (p, i) => `<div class="rg"><div data-rh="${i}"></div><div data-rr="${i}"></div><label class="fld" data-rmc="${i}" hidden><span>Motivo por el que lo pones así</span><input type="text" data-rm="${i}" autocomplete="off" placeholder="Ej. dosis acordada con la casa" value="${esc(p.mot || '')}"></label></div>`;
   function conectar(body) {
     const act = (e, k) => { const b = e.target.closest && e.target.closest(`[data-${k}]`); return b && body.contains(b) ? b : null; };
     const cambia = (i, fn) => { leerTratForm(body); fn(ft.prods[i]); pintar(); };
     body.onclick = (e) => {
       let b;
-      if ((b = act(e, 'rk'))) cambia(+b.dataset.rk, (p) => { Object.assign(p, { reg: b.dataset.reg, no: false, busca: false, uso: '', usoMan: false, mot: '' }); delete p.q; });
+      if ((b = act(e, 'rp'))) { $('#tfPlazo', body).value = ''; leerTratForm(body); pintar(); }
+      else if ((b = act(e, 'rk'))) cambia(+b.dataset.rk, (p) => { Object.assign(p, { reg: b.dataset.reg, no: false, busca: false, uso: '', usoMan: false, mot: '' }); delete p.q; });
       else if ((b = act(e, 'rc'))) cambia(+b.dataset.rc, (p) => { p.busca = true; delete p.q; });
       else if ((b = act(e, 'rv'))) cambia(+b.dataset.rv, (p) => { p.busca = false; delete p.q; });
       else if ((b = act(e, 'rn'))) cambia(+b.dataset.rn, (p) => { Object.assign(p, { reg: '', no: true, busca: false, uso: '', mot: '' }); delete p.q; });

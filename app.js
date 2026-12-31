@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.8.1';
+const APP_VERSION = '2.8.2';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1620,8 +1620,8 @@ function dibujarTratForm() {
     <datalist id="dlCult">${cultivos.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
     <label class="fld"><span>Plaga / enfermedad / problema</span><input type="text" id="tfProb" list="dlPlagas" autocomplete="off" placeholder="Ej. Araña roja" value="${esc(ft.problema)}"></label>
     <datalist id="dlPlagas">${state.plagas.map((p) => `<option value="${esc(p.nombre)}">`).join('')}</datalist>
-    <label class="fld"><span>Plazo de seguridad</span><input type="text" id="tfPlazo" autocomplete="off" placeholder="Ej. 15 días" value="${esc(ft.plazo)}"></label>
-    <p class="hint" id="tfPlazoH" hidden>Según el Registro: el más largo de los productos. Puedes cambiarlo.</p>
+    <label class="fld"><span>Plazo de seguridad</span><input type="text" id="tfPlazo" autocomplete="off" placeholder="Sale solo del Registro" value="${esc(ft.plazo)}"></label>
+    <p class="hint" id="tfPlazoH" hidden></p>
     <h3>Productos · dosis /1000 L de caldo</h3>
     <div id="tfProds">${ft.prods.map((p, i) => filaProd(p, i)).join('')}</div>
     <p class="small" id="tfRegF" style="margin:0 2px 10px"></p>
@@ -1666,6 +1666,7 @@ function wireTratForm(body) {
     const p = state.plantillas[+pl.value]; if (!p) return;
     leerTratForm(body);
     Object.assign(ft, { cultivo: p.cultivo || ft.cultivo, problema: p.problema || '', plazo: p.plazo || '', cond: p.cond || '', obs: p.obs || '', prods: (p.prods || []).map((x) => ({ ...x })) });
+    ft.plazoA = undefined;
     if (!ft.prods.length) ft.prods = [prodVacio()];
     redrawSheet(); toast('Plantilla «' + p.nombre + '» cargada');
   };
