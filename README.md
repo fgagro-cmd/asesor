@@ -52,6 +52,8 @@ La app no recomienda productos: compara lo escrito con el Registro. Comprueba si
 | `gaia.js`, `registro-ui.js` | Registro del MAPA (2.5.0): motor de consulta y revisión, y su parte en las recetas |
 | `informes.js` | Informes en PDF y Excel (2.0.0): clientes por cultivo, visitas, tratamientos, deudas, extracto de deuda y resumen anual de un cliente |
 | `tiempo.js` | Tiempo para tratamientos (1.6.0): lee la previsión de AEMET y aplica los umbrales de la guía |
+| `cuaderno.js`, `cuaderno-ui.js` | Cuaderno de campo (2.7.0): «Por confirmar» y la casilla de cada cliente |
+| `nomenclatura.js` | Nombres oficiales de cultivos y plagas (el mismo que en Gestión fincas y en el panel «Cuadernos de campo») |
 | `vigilancia.js`, `vigilancia-ui.js` | Protocolo de vigilancia de plagas y sus pantallas |
 | `maestros.js` | Enlace con los maestros (el mismo que en Ventas, Gestión fincas y AgroServicios) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Instalación y funcionamiento sin conexión |
@@ -196,6 +198,20 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 - No cambia los datos guardados ni el script de la hoja.
 - 2.6.1: cuando el Registro trae la dosis en la casilla de mínima y un 0 en la de máxima, la ficha dice «El Registro solo da esta cifra».
 - 2.6.2: la revisión de recetas mira los 365 días anteriores y no solo el año natural. En enero ya cuenta lo recetado en diciembre (días desde la anterior, nº de aplicaciones y misma materia activa). Si el máximo se pasa solo contando 365 días, avisa para mirar la etiqueta, sin pedir motivo.
+
+## Cuaderno de campo: «Por confirmar» (2.7.0)
+- **Casilla «Le llevamos el cuaderno de campo»** en la ficha de cada cliente, y todos juntos en Sanidad › Tratamientos › **Clientes**. Es la misma lista que la del panel «Cuadernos de campo» (hoja «Cuadernos de clientes 2027»). Al quitarla no se borra nada.
+- **Sanidad › Tratamientos › Por confirmar**: las recetas de esos clientes que aún no están en su cuaderno. Se pone la fecha en que se hizo, la superficie y el caldo; las cantidades salen solas y se pueden corregir. Si una receta se hizo en varias fincas, marca que queda otra y sigue en la lista.
+- Se guarda en la hoja «Cuadernos de clientes 2027», la que lee el panel. Sin conexión queda en el aparato y se envía al volver, una sola vez.
+- Si la misma receta ya se confirmó en el panel o en otro aparato, no se repite: avisa y se elige.
+- Abonado, riego, cierre del mes, PDF, eficacia y correcciones siguen en el panel. Los tratamientos de las fincas propias se confirman en Gestión fincas.
+- Los datos guardados no cambian. Con el script antiguo la app funciona igual y avisa de que falta el paso siguiente.
+
+### Paso a la 2.7.0 (una vez)
+1. Abre la hoja **Asesor** → Extensiones → **Apps Script**. Copia aparte tus dos líneas `const CLAVE = '…'` y `const AEMET_API_KEY = '…'`.
+2. Borra todo, pega el `google-sheets/Codigo.gs` nuevo y vuelve a poner tus dos líneas. Guarda.
+3. En el desplegable de funciones elige **probarCuaderno** → **Ejecutar**. Debe terminar en «Todo bien».
+4. **Implementar → Gestionar implementaciones** → lápiz ✏ → Versión: **Nueva versión** → **Implementar**. La dirección no cambia.
 
 ## Mapa de recintos (`recintos/`)
 

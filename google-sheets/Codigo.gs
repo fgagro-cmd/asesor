@@ -29,6 +29,10 @@
  * Desde Asesor 1.6.0 (pestaña «Tiempo») el script pide a AEMET OpenData la previsión horaria del municipio y el
  * último dato de la estación más cercana. Necesita tu clave de AEMET en AEMET_API_KEY (no la subas a GitHub) y el
  * permiso para conectar con servicios externos: ejecuta «probarAemet» una vez desde el editor.
+ *
+ * Desde Asesor 2.7.0 («Por confirmar» en Tratamientos) el script lee y escribe además en la hoja «Cuadernos de clientes 2027»,
+ * la misma del panel «Cuadernos de campo»: qué clientes llevan cuaderno, sus tratamientos confirmados y las recetas cerradas.
+ * La busca por su nombre en tu Drive: no la renombres. Nunca borra ni cambia un tratamiento ya anotado: solo añade.
  */
 
 const CLAVE = 'CAMBIA-ESTA-CLAVE'; // debe ser idéntica a la que escribes en la app (⚙ Ajustes → Copia a la hoja «Asesor»)
@@ -43,6 +47,7 @@ const TIPO_ICONO = { Visita: '📍', Seguimiento: '🔁', Tratamiento: '🧪', P
 const COPIA = '_copia';
 const CARPETA_FOTOS = 'Fotos de visitas';
 const COLOR = '#1f5f3b';
+const CUADERNO = 'Cuadernos de clientes 2027';
 
 function doGet() {
   return salida({ ok: true, mensaje: 'Asesor: receptor activo' });
@@ -57,6 +62,11 @@ function doPost(e) {
     if (req.accion === 'estado') return salida(leerEstado());
     if (req.accion === 'foto') return salida(guardarFoto(req));
     if (req.accion === 'tiempo') return salida(tiempo(req));
+    if (req.accion === 'cuaderno') {
+      const lock = LockService.getScriptLock();
+      lock.waitLock(25000);
+      try { return salida(cuaderno(req)); } finally { lock.releaseLock(); }
+    }
     if (req.accion === 'bajar' || req.accion === 'subir' || req.accion === 'sincronizar') {
       // De uno en uno: nadie lee la copia mientras otro la está escribiendo
       const lock = LockService.getScriptLock();
@@ -259,7 +269,7 @@ function leerEstado() {
   const n = sh.getLastRow() - 1;
   const trozos = sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); });
   const f = sh.getRange(1, 2).getValue();
-  return { ok: true, estado: trozos.join(''), fecha: f instanceof Date ? f.toISOString() : String(f) };
+  return { ok: true, estado: trozos.join(''), fecha: esFecha_(f) ? f.toISOString() : String(f) };
 }
 
 /* ---------- Fotos ---------- */
@@ -379,4 +389,122 @@ function probarAemet() {
   const p = Array.isArray(r.pred) ? r.pred[0] : r.pred;
   Logger.log('Previsión de ' + (p && p.nombre) + ' elaborada ' + (p && p.elaborado) + ' · días: ' + ((p && p.prediccion && p.prediccion.dia) || []).length);
   Logger.log(r.estacion ? 'Estación más cercana: ' + r.estacion.ubi + ' (' + r.estacion.idema + ') a ' + r.estacion.km + ' km' : 'Sin estación: ' + r.obsError);
+}
+
+/* ---------- Cuadernos de campo de los clientes (2.7.0) ----------
+   La app manda los cambios que tiene en cola («ops») y recibe la hoja al día. Repetir un envío no duplica nada:
+   cada tratamiento lleva su identificador. Si la receta ya se confirmó en otro sitio (el panel u otro aparato),
+   no se escribe: se devuelve «conflicto» y lo decide Francis en la app.
+     cli       -> lleva cuaderno o no (pestaña Cuadernos, columna Activo; la misma lista que «＋ Cliente» del panel)
+     trat      -> tratamiento confirmado, una fila por producto (Tratamientos, 36 columnas) y cierre de su receta
+     rec       -> receta cerrada («ok») o descartada («no»)
+     recuperar -> quita la marca de descartada */
+const COLS_TRAT = 36;
+
+function libroCuaderno_() {
+  const it = DriveApp.getFilesByName(CUADERNO), xs = [];
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed() && f.getMimeType() === MimeType.GOOGLE_SHEETS) xs.push(f); }
+  if (!xs.length) throw new Error('No encuentro la hoja «' + CUADERNO + '» en tu Drive');
+  if (xs.length > 1) throw new Error('Hay ' + xs.length + ' hojas que se llaman «' + CUADERNO + '»: deja solo una con ese nombre');
+  return SpreadsheetApp.open(xs[0]);
+}
+/* Para comprobarlo desde el editor: elige probarCuaderno → Ejecutar. No escribe nada en la hoja */
+function probarCuaderno() {
+  const r = cuaderno({ ops: [] }).datos;
+  Logger.log('Cuaderno de campo: ' + r.cuadernos.length + ' cliente(s) en la lista y ' + r.trats.length + ' línea(s) de tratamientos. Todo bien.');
+}
+function hojaC_(ss, nombre) {
+  const sh = ss.getSheetByName(nombre);
+  if (!sh) throw new Error('Falta la pestaña «' + nombre + '» en «' + CUADERNO + '»');
+  return sh;
+}
+/* Filas desde la 2, con las fechas como texto AAAA-MM-DD */
+function esFecha_(v) { return Object.prototype.toString.call(v) === '[object Date]'; }
+function filasC_(ss, nombre, cols) {
+  const sh = hojaC_(ss, nombre), n = sh.getLastRow() - 1, tz = ss.getSpreadsheetTimeZone();
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, cols).getValues().map(function (r) {
+    return r.map(function (v) { return esFecha_(v) ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : v; });
+  });
+}
+/* Añade en la primera fila libre según la columna A (igual que el panel) */
+function anadirC_(ss, nombre, filas, fechas) {
+  const sh = hojaC_(ss, nombre), tz = ss.getSpreadsheetTimeZone(), cols = filas[0].length;
+  const a = sh.getLastRow() ? sh.getRange(1, 1, sh.getLastRow(), 1).getValues() : [];
+  let n = a.length;
+  while (n > 0 && String(a[n - 1][0]) === '') n--;
+  const falta = n + filas.length - sh.getMaxRows();
+  if (falta > 0) sh.insertRowsAfter(sh.getMaxRows(), falta);
+  sh.getRange(n + 1, 1, filas.length, cols).setValues(filas.map(function (r) {
+    return r.map(function (v, i) {
+      if (v === '' || v == null) return '';
+      if (typeof v === 'number') return v;
+      if (fechas.indexOf(i) > -1 && /^\d{4}-\d{2}-\d{2}$/.test(v)) return Utilities.parseDate(v, tz, 'yyyy-MM-dd');
+      return "'" + v; // texto: que Sheets no convierta un nº de registro o una hora en otra cosa
+    });
+  }));
+  fechas.forEach(function (i) { sh.getRange(n + 1, i + 1, filas.length, 1).setNumberFormat('dd/mm/yyyy'); });
+  SpreadsheetApp.flush();
+}
+function normC_(s) {
+  return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function cuaderno(req) {
+  const ss = libroCuaderno_(), res = [];
+  (req.ops || []).forEach(function (op) {
+    let r;
+    try { r = opCuaderno_(ss, op); } catch (err) { r = { ok: false, error: String((err && err.message) || err) }; }
+    r.id = op.id;
+    res.push(r);
+  });
+  const con = function (r) { return String(r[0]) !== ''; };
+  return {
+    ok: true, res: res, datos: {
+      fecha: new Date().toISOString(),
+      cuadernos: filasC_(ss, 'Cuadernos', 4).filter(con),
+      trats: filasC_(ss, 'Tratamientos', COLS_TRAT).filter(con),
+      recetas: filasC_(ss, 'Recetas', 4).filter(con),
+      parcelas: filasC_(ss, 'Parcelas', 13).filter(con),
+      personal: filasC_(ss, 'Personal y equipos', 3).filter(con),
+    },
+  };
+}
+
+function opCuaderno_(ss, op) {
+  const hoyC = Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd');
+  if (op.k === 'cli') {
+    if (!op.mid) return { ok: false, error: 'falta el cliente' };
+    const i = filasC_(ss, 'Cuadernos', 4).findIndex(function (r) { return String(r[0]) === op.mid; });
+    if (i > -1) hojaC_(ss, 'Cuadernos').getRange(i + 2, 4).setValue(op.activo ? 'Sí' : 'No');
+    else if (op.activo) anadirC_(ss, 'Cuadernos', [[op.mid, op.nombre || '', op.desde || hoyC, 'Sí']], [2]);
+    return { ok: true };
+  }
+  const recs = filasC_(ss, 'Recetas', 4), rec = op.rid ? recs.findIndex(function (r) { return String(r[0]) === op.rid; }) : -1;
+  const cerrar = function (est) { if (op.rid && rec < 0) anadirC_(ss, 'Recetas', [[op.rid, op.mid, est, hoyC]], [3]); };
+  if (op.k === 'rec') {
+    if (!op.rid) return { ok: false, error: 'falta la receta' };
+    cerrar(op.est === 'no' ? 'no' : 'ok');
+    return { ok: true };
+  }
+  if (op.k === 'recuperar') {
+    if (rec > -1 && String(recs[rec][2]) === 'no') hojaC_(ss, 'Recetas').getRange(rec + 2, 1, 1, 4).clearContent();
+    return { ok: true };
+  }
+  if (op.k === 'trat') {
+    const fs = op.filas;
+    if (!op.tid || !op.mid || !Array.isArray(fs) || !fs.length || fs.some(function (f) { return !Array.isArray(f) || f.length !== COLS_TRAT || f[0] !== op.tid || f[2] !== op.mid; })) return { ok: false, error: 'tratamiento no válido' };
+    const ts = filasC_(ss, 'Tratamientos', COLS_TRAT);
+    if (!ts.some(function (r) { return String(r[0]) === op.tid; })) {
+      if (!op.forzar) {
+        if (rec > -1) return { ok: false, conflicto: String(recs[rec][2]) === 'no' ? 'descartada' : 'cerrada' };
+        const ya = ts.some(function (r) { return op.rid && String(r[26]) === op.rid && r[28] !== 'Anulado' && r[4] === fs[0][4] && normC_(r[5]) === normC_(fs[0][5]) && normC_(r[8]) === normC_(fs[0][8]); });
+        if (ya) return { ok: false, conflicto: 'repetido' };
+      }
+      anadirC_(ss, 'Tratamientos', fs, [4, 29]);
+    }
+    if (op.cerrar) cerrar('ok');
+    return { ok: true };
+  }
+  return { ok: false, error: 'cambio desconocido' };
 }

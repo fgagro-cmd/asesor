@@ -784,3 +784,18 @@ body.partida { height: 100vh; min-height: 0; overflow: hidden; display: flex; fl
 .ga-noms { list-style: none; margin: 0; padding: 0; font-size: 14.5px; }
 .ga-noms li { padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .ga-noms small { display: block; color: var(--muted); }
 @media (min-width: 760px) { .ga-res { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ga-mas { width: auto; justify-self: start; } }
+
+/* 2.7.0 · Cuaderno de campo de los clientes */
+.cu-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.cu-cab .day { margin: 4px; }
+.cu-row { border-left: 5px solid var(--media); }
+.cu-row .neg { color: var(--danger); font-weight: 600; }
+.cu-ch { background: var(--warn-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; }
+.cu-ch p { margin: 6px 0 8px; font-size: 14.5px; }
+.cu-pt { display: flex; align-items: center; gap: 10px; }
+.cu-pt b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cu-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+.cu-ck input { width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--brand); }
+.cu-det summary { color: var(--muted); font-size: 14px; padding: 8px 0; cursor: pointer; }
+.prod .fld { margin-bottom: 0; }
+.tag.tag-cuad { background: var(--brand-soft); color: var(--brand); }
