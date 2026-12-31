@@ -4,7 +4,7 @@
    sin conexión; clientes, fincas y cultivos salen de los maestros de Drive. Desde la 1.2.0 la hoja «Asesor» es la
    copia común de todos los aparatos (móvil, tablet y ordenador): cada uno la baja, la junta con lo suyo y la sube. */
 
-const APP_VERSION = '2.6.3';
+const APP_VERSION = '2.7.0';
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -418,6 +418,7 @@ async function runSync() {
   } finally {
     syncRunning = false; saveSync(); renderStatus();
     if (sync.dirty && !sync.lastError) { clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync(), 800); }
+    CUI.refrescar({ auto: true }); // cuadernos de campo de los clientes: van aparte, en su propia hoja
   }
 }
 async function contarFotos() { try { fotosPend = (await fotoTodas()).length; } catch (_) { fotosPend = 0; } renderStatus(); }
@@ -584,6 +585,7 @@ function renderAll() {
   const nOrg = state.tareas.filter((t) => AL.grupoSemana(t, hoy()) <= 0 && t.limite).length, nVenc = state.tareas.filter((t) => AL.vencida(t, hoy())).length;
   const bo = $('#badgeOrg'); bo.textContent = nOrg || ''; bo.hidden = !nOrg; bo.classList.toggle('warn', !nVenc);
   $('#topSub').textContent = state.clientes.length ? plural(AL.delAsesor(state).length, 'cliente', 'clientes') + ' · ' + plural(nToca, 'finca toca visitar', 'fincas tocan visitar') : '';
+  CUI.globo();
   pintarAvisoCopia();
 }
 const kpi = (label, val, cls = '') => `<div class="k ${cls}"><span>${esc(label)}</span><strong>${val}</strong></div>`;
@@ -660,7 +662,7 @@ function viewVisitas() {
 /* ----- Tratamientos ----- */
 function headTrat() {
   const mes = hoy().slice(0, 7), desde = AL.sumarDias(hoy(), -30);
-  return `<div class="kpis three">${kpi('Este mes', state.trat.filter((t) => (t.fecha || '').startsWith(mes)).length)}${kpi('Últimos 30 días', state.trat.filter((t) => t.fecha >= desde).length)}${kpi('Plantillas', state.plantillas.length)}</div>`;
+  return `<div class="kpis three">${kpi('Este mes', state.trat.filter((t) => (t.fecha || '').startsWith(mes)).length)}${kpi('Últimos 30 días', state.trat.filter((t) => t.fecha >= desde).length)}${CUI.listo() ? kpi('Por confirmar', CUI.pend().length, CUI.pend().length ? 'warn' : '') : kpi('Plantillas', state.plantillas.length)}</div>`;
 }
 function tratTexto(t) { return N([nomCli(t.cli), t.finNom, t.cultivo, t.problema, ...(t.prods || []).map((p) => p.nombre)].join(' ')); }
 function filaTrat(t, conCliente = true) {
@@ -672,7 +674,7 @@ function viewTrat() {
   const ini = inicioVacio(); if (ini) return ini;
   const q = N(ui.qT);
   const L = AL.recientes(state.trat).filter((t) => !q || tratTexto(t).includes(q));
-  let html = `<div class="toolbar"><input class="grow" type="search" id="qT" placeholder="Buscar cliente, finca, plaga o producto" value="${esc(ui.qT)}">
+  let html = (q ? '' : CUI.seccion()) + `<div class="toolbar"><input class="grow" type="search" id="qT" placeholder="Buscar cliente, finca, plaga o producto" value="${esc(ui.qT)}">
     <button class="chip sm" data-act="plantillas">Plantillas</button><button class="chip sm" data-act="excel">Excel</button></div>`;
   if (!L.length) return html + `<div class="empty">${state.trat.length ? 'Nada coincide con la búsqueda.' : 'Todavía no hay tratamientos.'}</div>`;
   let mes = '';
@@ -734,7 +736,7 @@ function viewClientes() {
       const u = AL.recientes(state.visitas.filter((v) => v.cli === c.id))[0];
       const baja = !AL.activo(c, hoy());
       const nP = state.puntuales.filter((p) => p.cli === c.id).length;
-      return `<button class="row ${baja ? 'dim' : ''}" data-ficha="${esc(c.id)}"><div class="main"><div class="name">${esc(c.nombre)}${punt ? '<span class="tag tag-punt">puntual</span>' : ''}${baja ? '<span class="tag">baja</span>' : ''}${c.mid ? '' : '<span class="tag" style="background:var(--warn-soft);color:var(--warn)">sin maestro</span>'}</div>
+      return `<button class="row ${baja ? 'dim' : ''}" data-ficha="${esc(c.id)}"><div class="main"><div class="name">${esc(c.nombre)}${punt ? '<span class="tag tag-punt">puntual</span>' : ''}${baja ? '<span class="tag">baja</span>' : ''}${CUI.etiqueta(c)}${c.mid ? '' : '<span class="tag" style="background:var(--warn-soft);color:var(--warn)">sin maestro</span>'}</div>
         <div class="sub">${punt ? plural(nP, 'trabajo puntual', 'trabajos puntuales') : plural(fs.length, 'finca', 'fincas')} · ${u ? 'última visita ' + fF(u.fecha) : 'sin visitas'}</div></div>
         <div class="side">${toca && !baja ? `<div class="neg" style="font-weight:700">${toca}</div><div class="small">toca${toca === 1 ? '' : 'n'}</div>` : ''}</div></button>`;
     }).join('');
@@ -792,6 +794,7 @@ function wireView() {
   $$('[data-cobf]', v).forEach((b) => { b.onclick = () => { ui.cobFiltro = b.dataset.cobf; renderAll(); }; });
   $$('[data-punf]', v).forEach((b) => { b.onclick = () => { ui.punFiltro = b.dataset.punf; renderAll(); }; });
   wirePuntuales(v);
+  CUI.wire(v);
   $$('[data-mes]', v).forEach((b) => { b.onclick = () => { ui.month = +b.dataset.mes; ui.mesTocado = true; renderAll(); }; });
   $$('[data-act="ajustes"]', v).forEach((b) => { b.onclick = abrirAjustes; });
   $$('[data-act="informes"]', v).forEach((b) => { b.onclick = abrirInformes; });
@@ -1007,6 +1010,7 @@ function fichaHTML(c) {
   const y = anioFicha(), m = y === HOYM().y ? HOYM().m : -1, r = (state.años[y] || {})[c.id];
   let html = `<div class="fhead"><div class="kpis">${kpi('Última visita', vis[0] ? fF(vis[0].fecha) + '<small> · ' + esc(vis[0].finNom || '') + '</small>' : 'Ninguna')}${c.ases ? kpi('Fincas que tocan', toca + '<small> de ' + ests.filter((x) => !x.p).length + '</small>', toca ? 'warn' : '') : kpi('Trabajos puntuales', pun.length)}</div></div>
     <div class="actions two"><button class="btn primary" data-f="visita">Nueva visita</button><button class="btn" data-f="trat">Nuevo tratamiento</button></div>`;
+  const cas = CUI.casilla(c); if (cas) html += `<div style="margin-top:12px">${cas}</div>`;
   html += `<div class="sec"><h3>Fincas (${fs.length})</h3><button data-f="finca">+ Finca</button></div>`;
   if (c.ases && fs.length) html += '<p class="small" style="margin:0 2px 8px">«Puntual»: finca que solo asesoras puntualmente; no sale en «Toca visitar».</p>';
   html += fs.length ? `<div class="list compact">${ests.map(({ f, e, p }) => `<div class="mini"><button class="main" style="background:none;border:0;padding:0;text-align:left;flex:1;min-width:0;display:flex;justify-content:space-between;gap:10px;align-items:center" data-ffin="${esc(f.id)}"><div><div class="name">${esc(f.nombre)}${f.nueva ? '<span class="tag" style="background:var(--warn-soft);color:var(--warn)">pendiente de alta</span>' : ''}</div><div class="sub">${esc((f.cultivos || []).join(', ') || 'Sin cultivos')}</div></div><div class="side ${!p && e.toca ? 'alerta' : ''}">${esc(e.texto)}</div></button>${c.ases ? `<button class="paid${AL.fincaPuntual(state, f.id) ? ' punt' : ' off'}" data-fpunt="${esc(f.id)}" aria-pressed="${AL.fincaPuntual(state, f.id)}" title="Finca puntual: no sale en «Toca visitar»">Puntual</button>` : ''}</div>`).join('')}</div>`
@@ -1062,6 +1066,7 @@ function wireFicha(body, c) {
   on('infanual', () => reopen(() => abrirInforme('anual', { cli: c.id })));
   on('infext', () => reopen(() => abrirInforme('extracto', { cli: c.id })));
   $$('[data-fpunt]', body).forEach((b) => { b.onclick = () => { const id = b.dataset.fpunt; commit((s) => { if (!s.finPunt) s.finPunt = {}; if (s.finPunt[id]) delete s.finPunt[id]; else s.finPunt[id] = true; }); redrawSheet(); toast(AL.fincaPuntual(state, id) ? 'Finca puntual: ya no sale en «Toca visitar»' : 'La finca vuelve a «Toca visitar»'); }; });
+  CUI.wireCasillas(body, redrawSheet);
   wirePuntuales(body);
   $$('[data-ffin]', body).forEach((b) => { b.onclick = () => abrirVisitaForm({ cli: c.id, fin: b.dataset.ffin }); });
   $$('[data-vis]', body).forEach((b) => { b.onclick = () => abrirVisita(b.dataset.vis); });
@@ -1777,7 +1782,8 @@ async function abrirTrat(id, conImagen = false) {
       : `${cardHTML(x)}<div class="actions"><button class="btn primary" id="tdI">Crear imagen para WhatsApp</button></div>`}
       <div class="actions two" style="margin-top:8px"><button class="btn" id="tdC">Copiar texto</button><button class="btn" id="tdDu">Duplicar</button></div>
       <div class="actions two"><button class="btn" id="tdE">Editar</button><button class="btn" id="tdF">Ficha del cliente</button></div>
-      <div class="actions"><button class="btn danger" id="tdB">Borrar tratamiento</button></div>${RG.bloque(x)}`;
+      <div class="actions"><button class="btn danger" id="tdB">Borrar tratamiento</button></div>${CUI.bloque(x)}${RG.bloque(x)}`;
+    CUI.wireBloque(body, x);
     const gen = $('#tdI', body);
     if (gen) gen.onclick = async () => {
       gen.disabled = true; gen.textContent = 'Creando imagen…';
@@ -2655,7 +2661,7 @@ async function compartirArchivo(blob, nombre, titulo) {
 /* ---------- Arranque ---------- */
 async function init() {
   try {
-    const [s, m, y, pl, ti] = await Promise.all([dbGet('state'), dbGet('mx'), dbGet('sync'), dbGet('planesAbonado'), dbGet('tiempo')]);
+    const [s, m, y, pl, ti] = await Promise.all([dbGet('state'), dbGet('mx'), dbGet('sync'), dbGet('planesAbonado'), dbGet('tiempo'), CUI.cargar()]);
     if (pl) pa = { ...pa, ...pl };
     if (ti) tm = { ...tm, ...ti, cargando: false, error: '' };
     // 1.6.1: un solo lugar (Mula · Yéchar). Lo guardado de «Yéchar» o de otras coordenadas se vuelve a pedir.
