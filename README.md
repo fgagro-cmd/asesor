@@ -232,6 +232,6 @@ Pestaña **Tiempo** (Mula · Yéchar, un solo lugar): elige la franja (Ahora, Es
 
 ## Mapa de recintos (`recintos/`)
 
-Página aparte: https://fgagro-cmd.github.io/asesor/recintos/. Saca los recintos SIGPAC de un cliente para el panel «Cuadernos de campo»: con el nº de expediente de su PAC, o buscando la parcela y pinchando en el mapa. También completa los recintos de un fichero del visor SIGPAC (XML) o de una lista pegada. Da recinto, cultivo, superficie, riego, zona vulnerable y uso; se copia o se guarda en un fichero.
+Página aparte: https://fgagro-cmd.github.io/asesor/recintos/. Saca los recintos SIGPAC de un cliente para el panel «Cuadernos de campo»: con el nº de expediente de su PAC, o buscando la parcela y pinchando en el mapa. También completa los recintos de un fichero del visor SIGPAC (XML) o de una lista pegada. Da recinto, cultivo, superficie, riego, zona vulnerable y uso; se copia o se guarda en un fichero. «Borrar todos» vacía la lista y el mapa para seguir con otro cliente en la misma pestaña, con «Deshacer».
 
 Consulta los servicios públicos del FEGA (sigpac-hubcloud.es, CC BY 4.0) y la ortofoto del IGN, así que necesita conexión. No guarda datos ni los envía a ningún sitio. Usa Leaflet 1.9.4 (BSD-2).
