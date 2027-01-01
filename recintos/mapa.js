@@ -70,19 +70,21 @@ async function recinto(ref, decl) {
 }
 const pon1 = (fs) => { for (const f of fs) if (!filas.some((g) => g.ref === f.ref && g.cultivo === f.cultivo && g.ha === f.ha)) filas.push(f); filas.sort(orden); };
 const yendo = new Set();
+let tanda = 0; // sube al borrar todo: lo que aún se estuviera leyendo ya no se añade
 async function tocar(ref) {
   if (yendo.has(ref)) return; if (filas.some((f) => f.ref === ref)) { filas = filas.filter((f) => f.ref !== ref); msg(''); return dibuja(); }
-  yendo.add(ref); msg('Consultando el recinto…');
+  const n = tanda; yendo.add(ref); msg('Consultando el recinto…');
   try {
-    const fs = await recinto(ref); pon1(fs); dibuja(); const ex = [...new Set(fs.filter((f) => f.exp).map((f) => f.prov + '|' + f.exp))].filter((e) => !hechos.has(e));
+    const fs = await recinto(ref); if (n !== tanda) return dibuja(); pon1(fs); dibuja(); const ex = [...new Set(fs.filter((f) => f.exp).map((f) => f.prov + '|' + f.exp))].filter((e) => !hechos.has(e));
     msg(`<p>Añadido <b>${esc(corta(ref))}</b>. Tócalo otra vez para quitarlo.</p>${ex.map((e) => `<button class="btn" data-e="${esc(e)}">Traer el resto de esa PAC</button>`).join('')}`);
-  } catch (e) { msg(esc(e.message), true); } finally { yendo.delete(ref); }
+  } catch (e) { if (n === tanda) msg(esc(e.message), true); } finally { if (n === tanda) yendo.delete(ref); }
 }
 const verLista = () => { $('#pan').scrollTop = $('#msg').offsetTop - $('#pan').offsetTop - 10; }; // en el móvil, la lista queda a la vista
 const hechos = new Set(); // expedientes ya traídos
-async function varios(cola) { // [ref, líneas declaradas si ya se tienen]; devuelve las que fallan
-  const fallo = [], tot = cola.length; let k = 0;
-  await Promise.all(Array.from({ length: 5 }, async () => { while (cola.length) { const [r, xs] = cola.shift(); try { const fs = await recinto(r, xs); filas = filas.filter((f) => f.ref !== r); pon1(fs); } catch (_) { fallo.push(r); } msg(`Leyendo recintos: ${++k} de ${tot}`); } }));
+async function varios(cola) { // [ref, líneas declaradas si ya se tienen]; devuelve las que fallan, o null si entre tanto se ha borrado todo
+  const fallo = [], tot = cola.length, n = tanda; let k = 0;
+  await Promise.all(Array.from({ length: 5 }, async () => { while (cola.length && n === tanda) { const [r, xs] = cola.shift(); try { const fs = await recinto(r, xs); if (n !== tanda) return; filas = filas.filter((f) => f.ref !== r); pon1(fs); } catch (_) { fallo.push(r); } if (n === tanda) msg(`Leyendo recintos: ${++k} de ${tot}`); } }));
+  if (n !== tanda) { dibuja(); return null; }
   return fallo;
 }
 /* Referencias que hay en un texto: el XML del croquis del visor SIGPAC o cualquier lista con las siete cifras */
@@ -94,20 +96,21 @@ function refsDe(t) {
 }
 async function completar(t) {
   const rs = refsDe(t); if (!rs.length) return msg('Ahí no veo ningún recinto.', true); if (rs.length > 300) return msg('Son demasiados recintos de una vez: hazlo por partes (300 como mucho).', true);
-  const fallo = await varios(rs.map((r) => [r])), n = rs.length - fallo.length; dibuja(); encuadra(rs); verLista();
+  const fallo = await varios(rs.map((r) => [r])); if (!fallo) return; const n = rs.length - fallo.length; dibuja(); encuadra(rs); verLista();
   msg(`${n ? `<p><b>${n} ${n === 1 ? 'recinto completado' : 'recintos completados'}.</b> Pulsa «Copiar recintos» y pégalo en el cuaderno o en el plan de abonado.</p>` : ''}${fallo.length ? `<p>No se pudieron leer: ${esc(fallo.map(corta).join(', '))}. Prueba otra vez.</p>` : ''}`, !!fallo.length);
 }
 async function expediente(num, prov) {
   const n0 = String(num).replace(/\D/g, ''); if (n0.length < 4) return msg('Escribe el nº de expediente de la solicitud única.', true);
-  msg('Buscando la declaración…');
+  const v = tanda; msg('Buscando la declaración…');
   try {
     let ds = [], n = n0; for (const t of [...new Set([n0, n0.slice(-8)])]) { ds = (await json(`${CD}&exp_num=${t}&exp_provincia=${prov}`)).features.map((f) => f.properties); n = t; if (ds.length) break; }
+    if (v !== tanda) return;
     if (!ds.length) return msg('No sale ninguna parcela con ese número. Revisa la provincia (en «Buscar una parcela») o búscala en el mapa y pulsa «Traer el resto de esa PAC».', true);
     const g = new Map(); let sin = 0; for (const d of ds) { if (!(+d.parc_producto > 0)) { sin++; continue; } const r = refDe(d); if (!g.has(r)) g.set(r, []); g.get(r).push(d); }
-    const fallo = await varios([...g]);
+    const fallo = await varios([...g]); if (!fallo) return;
     dibuja(); encuadra([...g.keys()]); verLista(); if (!fallo.length) hechos.add(prov + '|' + n);
     msg(`<p><b>${g.size - fallo.length} recintos</b> de su PAC. Desmarca los que no lleves tú.</p>${sin ? `<p class="s">${sin} ${sin === 1 ? 'línea' : 'líneas'} sin cultivo (caminos y similares) no se ${sin === 1 ? 'trae' : 'traen'}.</p>` : ''}${fallo.length ? `<p>No se pudieron leer: ${esc(fallo.map(corta).join(', '))}. Pulsa «Traer» otra vez.</p>` : ''}`, !!fallo.length);
-  } catch (e) { msg(esc(e.message), true); }
+  } catch (e) { if (v === tanda) msg(esc(e.message), true); }
 }
 async function parcela() {
   const v = ['po', 'pa', 're'].map((k) => $('#' + k).value.trim()), pr = $('#pr').value, mu = $('#mu').value; if (!/^\d+$/.test(v[0]) || !/^\d+$/.test(v[1])) return msg('Pon el polígono y la parcela.', true);
@@ -117,6 +120,19 @@ async function parcela() {
     mapa.fitBounds(xs.flatMap((x) => anillos(x.wkt).flat()), { padding: [30, 30], maxZoom: 18 }); if (mapa.getZoom() < 16) mapa.setZoom(16); msg('Toca en el mapa los recintos que quieras.'); if (v[2]) await tocar(refDe(xs[0]));
   } catch (e) { msg(esc(e.message), true); }
 }
+
+/* Vaciar la lista y el mapa para empezar con otro cliente, sin abrir otra pestaña. El mapa se queda donde está */
+let borrado = null; // lo último que se borró, por si fue sin querer
+function borrar() {
+  borrado = { filas, marcas: [...marcas], hechos: [...hechos] }; tanda++; yendo.clear(); hechos.clear(); filas = [];
+  for (const k of ['exp', 'po', 'pa', 're', 'txt']) $('#' + k).value = '';
+  dibuja(); verLista(); msg('<p><b>Lista vacía.</b> Ya puedes elegir los recintos de otro cliente.</p><button class="btn" id="desh">Deshacer</button>');
+}
+function deshacer() {
+  if (!borrado) return; for (const [r, l] of borrado.marcas) if (!marcas.has(r)) { l.addTo(mapa); marcas.set(r, l); }
+  for (const h of borrado.hechos) hechos.add(h); pon1(borrado.filas); borrado = null; dibuja(); msg('Recintos recuperados.');
+}
+$('#bor').onclick = borrar; $('#msg').addEventListener('click', (e) => { if (e.target.id === 'desh') deshacer(); });
 
 /* ---------- Salida ---------- */
 const CAB = ['Recinto SIGPAC', 'Cultivo', 'Superficie (ha)', 'Riego', 'Zona vulnerable', 'Uso SIGPAC', 'Superficie SIGPAC (ha)', 'Origen'];

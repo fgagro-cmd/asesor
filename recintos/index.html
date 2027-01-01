@@ -15,6 +15,7 @@ details summary{min-height:44px;display:flex;align-items:center;font-weight:600;
 li{background:var(--card);border-radius:12px;padding:4px 6px 4px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center}li input{width:22px;height:22px}li b{font-variant-numeric:tabular-nums}li button.v{border:0;background:none;padding:6px 0;text-align:left;min-height:44px}li small{display:block;color:var(--mut);font-size:13.5px}li .q{width:44px;height:44px;border:0;background:none;color:var(--mut);font-size:17px}
 .pie{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));margin:auto -14px 0;padding:10px 14px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--linea);display:grid;gap:8px}.pie .b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .leaflet-container{font:inherit;font-size:13px}.leaflet-tooltip{font-size:14px}
+.pie .t{display:flex;gap:10px;align-items:center;justify-content:space-between}.pie .t .btn{flex:none;color:var(--rojo)}
 .pie[hidden],#aviso[hidden]{display:none}
 #marco{position:relative}#mapa{position:absolute;inset:0}#aviso{position:absolute;z-index:1;top:10px;left:10px;right:54px;width:fit-content;max-width:420px;padding:8px 12px;border-radius:12px;background:var(--card);border:1px solid var(--linea);font-size:14px;font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 @media(min-width:800px){body{grid-template:minmax(0,1fr)/minmax(340px,400px) minmax(0,1fr)}#pan{order:-1;border-right:1px solid var(--linea)}}
@@ -27,7 +28,7 @@ li{background:var(--card);border-radius:12px;padding:4px 6px 4px 12px;display:gr
 <details class="caja" id="com" style="gap:0;padding-block:2px"><summary>Completar recintos que ya tengo</summary><form id="fc" style="padding-bottom:10px"><p class="s">Busca superficie, cultivo, riego y zona vulnerable de los recintos de un fichero del visor SIGPAC (XML) o de una lista pegada.</p><label>Fichero<input type="file" id="fich" accept=".xml,.csv,.txt,text/xml,text/csv,text/plain"></label><label>O pega los recintos<textarea id="txt" rows="3" autocomplete="off" spellcheck="false" placeholder="30:29:0:0:43:38:1"></textarea></label><button class="btn">Completar</button></form></details>
 <div id="msg" aria-live="polite"></div>
 <ul id="lis"></ul>
-<div class="pie" id="pie" hidden><p id="tot" class="s"></p><div class="b"><button class="btn pri" id="cop">Copiar recintos</button><button class="btn" id="des">Fichero</button></div></div>
+<div class="pie" id="pie" hidden><div class="t"><p id="tot" class="s" style="padding:0"></p><button class="btn" id="bor">Borrar todos</button></div><div class="b"><button class="btn pri" id="cop">Copiar recintos</button><button class="btn" id="des">Fichero</button></div></div>
 <p class="s">Datos públicos del SIGPAC y de cultivos declarados (FEGA, CC BY 4.0). Cultivo y superficie son los de la última PAC publicada: revísalos. Úsalo solo con fincas de tus clientes. Aquí no se guarda nada.</p>
 </main>
-<script src="leaflet.js"></script><script src="mapa.js?v=2"></script></body></html>
+<script src="leaflet.js"></script><script src="mapa.js?v=3"></script></body></html>
